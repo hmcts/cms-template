@@ -1,0 +1,63 @@
+#!groovy
+
+properties([
+  pipelineTriggers([cron('H 07 * * 1-5')]),
+  parameters([
+    choice(name: 'ENVIRONMENT', choices: ['aat', 'preview'], description: 'Environment to run the test.'),
+    string(name: 'PR_NUMBER', defaultValue: '', description: 'PR number (REQUIRED if environment is preview).'),
+    choice(name: 'E2E_TEST_TAG', choices: ['@nightly', '@smoke', '@regression'], description: 'Playwright title grep (E2E_TEST_SCOPE).')
+  ])
+])
+
+@Library("Infrastructure")
+
+def type = "nodejs"
+def product = "cms"
+def component = "template"
+
+def yarnBuilder = new uk.gov.hmcts.contino.YarnBuilder(this)
+
+static Map<String, Object> secret(String secretName, String envVariable) {
+  [
+    $class: 'AzureKeyVaultSecret',
+    secretType: 'Secret',
+    name: secretName,
+    envVariable: envVariable
+  ]
+}
+
+def secrets = [
+  'cms-${env}': [
+    secret('cms-template-idam-secret',       'OIDC_CLIENT_SECRET'),
+    secret('cms-template-s2s-secret',        'S2S_SECRET'),
+    secret('cms-template-session-secret',    'SESSION_SECRET'),
+    secret('cms-template-postgres-url',      'DATABASE_URL')
+  ]
+]
+
+withNightlyPipeline(type, product, component) {
+  validateInputs()
+  loadVaultSecrets(secrets)
+
+  env.TEST_URL = (params.ENVIRONMENT == 'preview')
+    ? "https://cms-template-pr-${params.PR_NUMBER}.preview.platform.hmcts.net"
+    : "https://cms-template.${params.ENVIRONMENT}.platform.hmcts.net/"
+
+  env.E2E_TEST_SCOPE = params.E2E_TEST_TAG
+  env.CCD_URL = "http://ccd-data-store-api-aat.service.core-compute-aat.internal"
+  env.XUI_BASE_URI = "https://manage-case.aat.platform.hmcts.net"
+  env.CASE_TYPE_ID = "CMS"
+  env.JURISDICTION_ID = "DTSSE"
+
+  enableFortifyScan()
+
+  afterAlways('fortify-scan') {
+    steps.archiveArtifacts allowEmptyArchive: true, artifacts: '**/Fortify Scan/**/*'
+  }
+}
+
+def validateInputs() {
+  if (params.ENVIRONMENT == 'preview' && (!params.PR_NUMBER?.trim() || !params.PR_NUMBER.trim().matches('^\\d+$'))) {
+    error("PR_NUMBER must be a numeric string when ENVIRONMENT is 'preview'")
+  }
+}

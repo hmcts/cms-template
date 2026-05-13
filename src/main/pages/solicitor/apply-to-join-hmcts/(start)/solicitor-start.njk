@@ -1,0 +1,11 @@
+{% extends "_layouts/xui.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+  <p class="govuk-body">{{ intro }}</p>
+
+  <form method="post" novalidate>
+    {{ govukButton({ text: start, isStartButton: true }) }}
+  </form>
+{% endblock %}

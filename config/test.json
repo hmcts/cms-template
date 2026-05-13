@@ -1,0 +1,8 @@
+{
+  "applicationInsights": {
+    "enabled": false
+  },
+  "xui": {
+    "baseUri": "http://localhost:3209"
+  }
+}

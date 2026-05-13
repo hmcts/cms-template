@@ -1,0 +1,20 @@
+{% extends "layouts/default.njk" %}
+
+{% block head %}
+  <link href="/styles/ui-component-lib.css" rel="stylesheet">
+  {{ super() }}
+{% endblock %}
+
+{% block pageTitle %}
+  {% if title %}{{ title }} - {% endif %}HMCTS Manage Cases
+{% endblock %}
+
+{% block header %}
+  {% include "_partials/xui-header.njk" %}
+{% endblock %}
+
+{% block beforeContent %}{% endblock %}
+
+{% block footer %}
+  {% include "_partials/xui-footer.njk" %}
+{% endblock %}

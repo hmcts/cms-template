@@ -1,0 +1,21 @@
+[
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Draft", "UserRole": "citizen", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Draft", "UserRole": "caseworker-cms-solicitor", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Draft", "UserRole": "caseworker-cms", "CRUD": "R" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Submitted", "UserRole": "citizen", "CRUD": "R" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Submitted", "UserRole": "caseworker-cms-solicitor", "CRUD": "R" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Submitted", "UserRole": "caseworker-cms", "CRUD": "CRU" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "UnderReview", "UserRole": "caseworker-cms", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "UnderReview", "UserRole": "citizen", "CRUD": "R" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "UnderReview", "UserRole": "caseworker-cms-solicitor", "CRUD": "R" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Approved", "UserRole": "caseworker-cms", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Approved", "UserRole": "citizen", "CRUD": "R" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Approved", "UserRole": "caseworker-cms-solicitor", "CRUD": "R" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Rejected", "UserRole": "caseworker-cms", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Rejected", "UserRole": "citizen", "CRUD": "R" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "Rejected", "UserRole": "caseworker-cms-solicitor", "CRUD": "R" }
+]

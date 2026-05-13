@@ -1,0 +1,5 @@
+[
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "UserRole": "caseworker-cms", "CRUD": "CRUD" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "UserRole": "caseworker-cms-solicitor", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "UserRole": "citizen", "CRUD": "CRU" }
+]

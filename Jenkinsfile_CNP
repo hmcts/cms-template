@@ -1,0 +1,80 @@
+#!groovy
+
+@Library("Infrastructure")
+
+import uk.gov.hmcts.contino.GithubAPI
+
+def type = "nodejs"
+def product = "cms"
+def component = "template"
+
+def yarnBuilder = new uk.gov.hmcts.contino.YarnBuilder(this)
+
+static Map<String, Object> secret(String secretName, String envVariable) {
+  [
+    $class: 'AzureKeyVaultSecret',
+    secretType: 'Secret',
+    name: secretName,
+    envVariable: envVariable
+  ]
+}
+
+def secrets = [
+  'cms-${env}': [
+    secret('cms-template-idam-secret',           'OIDC_CLIENT_SECRET'),
+    secret('cms-template-s2s-secret',            'S2S_SECRET'),
+    secret('cms-template-session-secret',        'SESSION_SECRET'),
+    secret('cms-template-postgres-url',          'DATABASE_URL'),
+    secret('redis-connection-string',            'REDIS_URL'),
+    secret('app-insights-connection-string',     'APPLICATIONINSIGHTS_CONNECTION_STRING')
+  ]
+]
+
+withPipeline(type, product, component) {
+  loadVaultSecrets(secrets)
+
+  env.NODE_CONFIG_ENV = 'test'
+  env.CCD_URL = "http://ccd-data-store-api-aat.service.core-compute-aat.internal"
+  env.XUI_BASE_URI = "https://manage-case.aat.platform.hmcts.net"
+  env.CASE_TYPE_ID = "CMS"
+  env.JURISDICTION_ID = "DTSSE"
+
+  onPR() {
+    env.E2E_TEST_SCOPE = '@PR'
+    env.TEST_URL = "https://cms-template-pr-${CHANGE_ID}.preview.platform.hmcts.net"
+
+    before('functionalTest:preview') {
+      sh 'rm -rf allure-results allure-report'
+    }
+    afterAlways('smoketest:preview') {
+      archiveAllureReport('Smoke Test Report')
+    }
+    afterAlways('functionalTest:preview') {
+      archiveAllureReport('Functional Test Report')
+    }
+  }
+
+  onMaster() {
+    env.E2E_TEST_SCOPE = '@regression'
+    env.TEST_URL = "https://cms-template.aat.platform.hmcts.net/"
+
+    afterAlways('functionalTest:aat') {
+      archiveAllureReport('Functional Test Report')
+    }
+  }
+}
+
+def archiveAllureReport(String reportName) {
+  try {
+    publishHTML([
+      allowMissing: true,
+      alwaysLinkToLastBuild: true,
+      keepAll: true,
+      reportDir: 'allure-report',
+      reportFiles: 'index.html',
+      reportName: reportName
+    ])
+  } catch (Error e) {
+    unstable(message: "${STAGE_NAME} is unstable: " + e.toString())
+  }
+}

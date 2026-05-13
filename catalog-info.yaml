@@ -1,0 +1,20 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: "cms-template"
+  annotations:
+    jenkins.io/job-full-name: cft:HMCTS_a_to_i/cms-template
+    github.com/project-slug: hmcts/cms-template
+  tags:
+    - nodejs
+    - express
+    - ccd
+    - dtsse
+  links:
+    - url: https://hmcts-reform.slack.com/app_redirect?channel=dtsse-tech
+      title: "#dtsse-tech on Slack"
+      icon: chat
+spec:
+  type: service
+  lifecycle: experimental
+  owner: dtsse

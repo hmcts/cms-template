@@ -1,0 +1,57 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/textarea/macro.njk" import govukTextarea %}
+
+{% block page_content %}
+  {% if errorSummary %}
+    {{ govukErrorSummary({ titleText: "There is a problem", errorList: errorSummary }) }}
+  {% endif %}
+
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+  <form method="post" novalidate>
+    {{ govukInput({
+      id: "yearsExperience", name: "yearsExperience", type: "number", classes: "govuk-input--width-3",
+      label: { text: yearsExperienceLabel, classes: "govuk-label--m" },
+      value: data.yearsExperience, errorMessage: errors.yearsExperience
+    }) }}
+
+    {% set languageItems = [] %}
+    {% for opt in primaryLanguageOptions %}
+      {% set languageItems = (languageItems.push({ value: opt, text: opt, checked: (data.primaryLanguage == opt) }), languageItems) %}
+    {% endfor %}
+
+    {{ govukRadios({
+      name: "primaryLanguage",
+      fieldset: { legend: { text: primaryLanguageLabel, classes: "govuk-fieldset__legend--m" } },
+      items: languageItems,
+      errorMessage: errors.primaryLanguage
+    }) }}
+
+    {% set frameworkItems = [] %}
+    {% for opt in frameworksOptions %}
+      {% set frameworkItems = (frameworkItems.push({ value: opt, text: opt, checked: (data.frameworks and opt in data.frameworks) }), frameworkItems) %}
+    {% endfor %}
+
+    {{ govukCheckboxes({
+      name: "frameworks",
+      fieldset: { legend: { text: frameworksLabel, classes: "govuk-fieldset__legend--m" } },
+      hint: { text: frameworksHint },
+      items: frameworkItems,
+      errorMessage: errors.frameworks
+    }) }}
+
+    {{ govukTextarea({
+      id: "motivation", name: "motivation", rows: 5,
+      label: { text: motivationLabel, classes: "govuk-label--m" },
+      hint: { text: motivationHint },
+      value: data.motivation, errorMessage: errors.motivation
+    }) }}
+
+    {{ govukButton({ text: "Continue" }) }}
+  </form>
+{% endblock %}

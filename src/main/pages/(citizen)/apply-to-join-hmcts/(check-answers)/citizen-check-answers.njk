@@ -1,0 +1,29 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+  {% if not data.applicationId %}
+    <p class="govuk-body">{{ noDraft }}</p>
+    <a href="/apply-to-join-hmcts" class="govuk-button">Start application</a>
+  {% else %}
+    {{ govukSummaryList({
+      rows: [
+        { key: { text: "Name" }, value: { text: data.applicantName }, actions: { items: [{ href: "/apply-to-join-hmcts/personal-details", text: changeLink, visuallyHiddenText: "name" }] } },
+        { key: { text: "Email" }, value: { text: data.applicantEmail }, actions: { items: [{ href: "/apply-to-join-hmcts/personal-details", text: changeLink, visuallyHiddenText: "email" }] } },
+        { key: { text: "GitHub" }, value: { text: data.githubUsername }, actions: { items: [{ href: "/apply-to-join-hmcts/personal-details", text: changeLink, visuallyHiddenText: "GitHub username" }] } },
+        { key: { text: "Location" }, value: { text: data.location }, actions: { items: [{ href: "/apply-to-join-hmcts/personal-details", text: changeLink, visuallyHiddenText: "location" }] } },
+        { key: { text: "Years of experience" }, value: { text: data.yearsExperience }, actions: { items: [{ href: "/apply-to-join-hmcts/experience", text: changeLink, visuallyHiddenText: "years of experience" }] } },
+        { key: { text: "Primary language" }, value: { text: data.primaryLanguage }, actions: { items: [{ href: "/apply-to-join-hmcts/experience", text: changeLink, visuallyHiddenText: "primary language" }] } },
+        { key: { text: "Frameworks" }, value: { text: data.frameworks | join(", ") }, actions: { items: [{ href: "/apply-to-join-hmcts/experience", text: changeLink, visuallyHiddenText: "frameworks" }] } },
+        { key: { text: "Motivation" }, value: { text: data.motivation }, actions: { items: [{ href: "/apply-to-join-hmcts/experience", text: changeLink, visuallyHiddenText: "motivation" }] } }
+      ]
+    }) }}
+
+    <form method="post" novalidate>
+      {{ govukButton({ text: submitButton }) }}
+    </form>
+  {% endif %}
+{% endblock %}

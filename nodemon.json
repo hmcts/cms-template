@@ -1,0 +1,10 @@
+{
+  "watch": ["src/main"],
+  "ext": "ts,js,json,njk,scss",
+  "ignore": ["src/main/assets/**", "**/*.test.ts"],
+  "exec": "tsx src/main/server.ts",
+  "env": {
+    "NODE_ENV": "development",
+    "NODE_CONFIG_ENV": "dev"
+  }
+}

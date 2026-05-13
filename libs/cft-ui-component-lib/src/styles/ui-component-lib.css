@@ -1,0 +1,555 @@
+/*
+ * Early SSR stylesheet scaffold.
+ * Final values and spacing still need parity tuning against the live XUI
+ * reference in Chrome MCP.
+ *
+ * Final CSS should be rooted to the package boundary so reused GOV.UK/XUI
+ * treatments do not leak into the host app and host styles do not leak back in.
+ */
+
+@font-face {
+  font-family: "GDS Transport";
+  font-style: normal;
+  font-weight: 400;
+  src: url("./fonts/gds-transport-regular.woff2") format("woff2");
+  font-display: fallback;
+}
+
+@font-face {
+  font-family: "GDS Transport";
+  font-style: normal;
+  font-weight: 700;
+  src: url("./fonts/gds-transport-bold.woff2") format("woff2");
+  font-display: fallback;
+}
+
+.xui-header {
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+  color: #0b0c0c;
+  display: block;
+  font-family: "GDS Transport", arial, sans-serif;
+  min-width: 1020px;
+}
+
+.xui-header,
+.xui-header * {
+  box-sizing: border-box;
+}
+
+.xui-header a {
+  color: inherit;
+}
+
+.xui-header__surface {
+  background-color: #202020;
+  display: block;
+}
+
+.xui-header--judicial .xui-header__surface {
+  background-color: #8d0f0e;
+}
+
+.xui-header--myhmcts .xui-header__surface,
+.xui-header--default .xui-header__surface {
+  background-color: #202020;
+}
+
+.xui-header .govuk-skip-link {
+  display: block;
+  font-size: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.xui-header .govuk-skip-link:focus {
+  align-items: center;
+  background-color: #fd0;
+  color: #0b0c0c;
+  display: flex;
+  font-size: 16px;
+  height: 41px;
+  padding-left: 15px;
+  text-decoration: underline;
+  width: 100%;
+}
+
+.xui-header .hmcts-header__container,
+.xui-header .hmcts-primary-navigation__container {
+  margin: 0 30px;
+  width: calc(100% - 60px);
+}
+
+.xui-header .hmcts-header {
+  background-color: #0b0c0c;
+  box-sizing: content-box;
+  display: block;
+  height: 40px;
+  padding-top: 10px;
+}
+
+.xui-header--judicial .hmcts-header {
+  height: 38px;
+}
+
+.xui-header .hmcts-header > .hmcts-header__container {
+  height: 40px;
+  position: relative;
+}
+
+.xui-header--judicial .hmcts-header > .hmcts-header__container {
+  height: 38px;
+}
+
+.xui-header .hmcts-header__logo {
+  display: block;
+  float: left;
+  padding-bottom: 10px;
+}
+
+.xui-header .hmcts-header .govuk-header__logo {
+  display: block;
+  float: left;
+  padding-bottom: 10px;
+  width: 160px;
+}
+
+.xui-header .hmcts-primary-navigation__container > .govuk-header__logo {
+  display: block;
+  float: left;
+  margin-bottom: 10px;
+  padding: 0 15px 0 0;
+  width: 160px;
+}
+
+.xui-header .judicial-header__logo {
+  left: 0;
+  position: absolute;
+  top: 0;
+}
+
+.xui-header .hmcts-header__link {
+  border-bottom: 1px solid transparent;
+  color: #fff;
+  display: inline-block;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+  margin: 0 0 -1px;
+  text-decoration: none;
+}
+
+.xui-header .hmcts-header__link:hover,
+.xui-header .hmcts-header__link:active,
+.xui-header .hmcts-header__link:visited,
+.xui-header .hmcts-header__link:link {
+  color: #fff;
+}
+
+.xui-header .hmcts-header__link:hover {
+  border-color: #fff;
+}
+
+.xui-header .govuk-header__link {
+  color: #fff;
+  display: inline-block;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+  text-decoration: none;
+}
+
+.xui-header .govuk-header__logotype-text {
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+}
+
+.xui-header .hmcts-header__content {
+  display: block;
+  float: right;
+  padding-bottom: 10px;
+}
+
+.xui-header .hmcts-header__navigation {
+  margin-top: 3px;
+}
+
+.xui-header .hmcts-header__navigation-list,
+.xui-header .hmcts-primary-navigation__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.xui-header .hmcts-header__navigation-item,
+.xui-header .hmcts-primary-navigation__item {
+  margin: 0;
+  padding: 0;
+}
+
+.xui-header .hmcts-header__navigation-link {
+  color: #fff;
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 25px;
+  text-decoration: underline;
+}
+
+.xui-header .hmcts-primary-navigation {
+  clear: both;
+  background-color: transparent !important;
+}
+
+.xui-header .hmcts-primary-navigation__container {
+  display: block;
+  font-size: 0;
+  height: 50px;
+  text-align: justify;
+}
+
+.xui-header .hmcts-primary-navigation__container::after {
+  content: "";
+  display: inline-block;
+  width: 100%;
+}
+
+.xui-header .hmcts-primary-navigation__nav {
+  display: inline-block;
+  font-size: 0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.xui-header .hmcts-primary-navigation__nav .hmcts-primary-navigation__list {
+  display: block;
+  font-size: 0;
+}
+
+.xui-header .hmcts-primary-navigation__link {
+  color: #fff;
+  display: block;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 25px;
+  padding: 12px 0 13px;
+  text-decoration: underline;
+}
+
+.xui-header .hmcts-primary-navigation__item {
+  display: inline-block;
+  margin-right: 20px;
+  vertical-align: top;
+}
+
+.xui-header .hmcts-primary-navigation__item:last-child {
+  margin-right: 0;
+}
+
+.xui-header .hmcts-primary-navigation__link[aria-current] {
+  position: relative;
+  text-decoration: none;
+}
+
+.xui-header .hmcts-primary-navigation__link[aria-current]::before {
+  background-color: #fff;
+  bottom: 0;
+  content: "";
+  display: block;
+  height: 5px;
+  left: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.xui-header .govuk-phase-banner {
+  border-bottom: 1px solid #b1b4b6;
+  padding: 10px 0;
+}
+
+.xui-header .govuk-phase-banner__content {
+  color: #0b0c0c;
+  display: table;
+  font-size: 16px;
+  height: 25px;
+  line-height: 20px;
+  margin: 0;
+  white-space: pre-wrap;
+  width: fit-content;
+}
+
+.xui-header .govuk-phase-banner__content__tag {
+  margin-right: 10px;
+}
+
+.xui-header .govuk-phase-banner__text {
+  display: table-cell;
+  height: 25px;
+  vertical-align: middle;
+  white-space: pre-wrap;
+  width: fit-content;
+}
+
+.xui-header .govuk-tag {
+  background-color: #1d70b8;
+  color: #fff;
+  display: inline-block;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  line-height: 1;
+  max-width: none;
+  overflow-wrap: normal;
+  padding: 5px 8px 4px;
+  text-transform: uppercase;
+  vertical-align: baseline;
+  white-space: pre-wrap;
+}
+
+.xui-header .govuk-link,
+.xui-header .govuk-js-link {
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+  font-family: "GDS Transport", arial, sans-serif;
+  text-decoration: underline;
+}
+
+.xui-header .govuk-link:link,
+.xui-header .govuk-js-link:link {
+  color: #1d70b8;
+}
+
+.xui-header .govuk-link:visited,
+.xui-header .govuk-js-link:visited {
+  color: #4c2c92;
+}
+
+.xui-header .govuk-link:hover,
+.xui-header .govuk-js-link:hover {
+  color: #003078;
+}
+
+.xui-header .govuk-link:active,
+.xui-header .govuk-js-link:active {
+  color: #0b0c0c;
+}
+
+.xui-header .govuk-link:focus,
+.xui-header .govuk-js-link:focus {
+  background-color: #fd0;
+  box-decoration-break: clone;
+  box-shadow:
+    0 -2px #fd0,
+    0 4px #0b0c0c;
+  color: #0b0c0c;
+  outline: 3px solid transparent;
+  text-decoration: none;
+  -webkit-box-decoration-break: clone;
+}
+
+.xui-header .visuallyhidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.xui-header .hmcts-primary-navigation__search {
+  display: block;
+  float: right;
+  font-size: 0;
+  height: 40px;
+  vertical-align: middle;
+}
+
+.xui-header .hmcts-primary-navigation__search .hmcts-primary-navigation__item + .hmcts-primary-navigation__item {
+  margin-left: 0;
+}
+
+.xui-header__search-form {
+  align-items: flex-start;
+  display: flex;
+  font-size: 19px;
+  height: 40px;
+  line-height: 25px;
+}
+
+.xui-header__search-label {
+  color: #ffffff;
+  display: inline;
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 25px;
+  margin: 8px 6px 0 0;
+  white-space: nowrap;
+}
+
+.xui-header__search-input {
+  border: 2px solid #0b0c0c;
+  color: #0b0c0c;
+  display: inline-block;
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 19px;
+  font-weight: 400;
+  height: 40px;
+  line-height: 25px;
+  margin: 0;
+  padding: 5px;
+  width: 219px;
+}
+
+.xui-header__search-button {
+  background-color: #f3f2f1;
+  border: 2px solid transparent;
+  box-shadow: 0 2px 0 #929191;
+  color: #0b0c0c;
+  cursor: pointer;
+  display: inline-block;
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 19px;
+  font-weight: 400;
+  height: 36px;
+  line-height: 19px;
+  margin: 2px 0 0 4px;
+  min-width: 0;
+  padding: 8px 10px 7px;
+  position: relative;
+  vertical-align: top;
+}
+
+.xui-header__search-button:hover,
+.xui-header__search-button:focus {
+  background-color: #dbdad9;
+  color: #0b0c0c;
+}
+
+.xui-header .hmcts-header__link:focus,
+.xui-header .hmcts-header__navigation-link:focus,
+.xui-header .hmcts-primary-navigation__link:focus,
+.xui-header__search-input:focus,
+.xui-header__search-button:focus {
+  outline: 3px solid #ffbf47;
+  outline-offset: 0;
+}
+
+.ui-component-lib-footer,
+.ui-component-lib-footer * {
+  box-sizing: border-box;
+}
+
+.ui-component-lib-footer {
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+  background-color: #f3f2f1;
+  border-top: 10px solid #1d70b8;
+  color: #0b0c0c;
+  display: block;
+  font-family: "GDS Transport", arial, sans-serif;
+  font-size: 16px;
+  line-height: 20px;
+  min-width: 1020px;
+  padding-bottom: 25px;
+  padding-top: 40px;
+}
+
+.ui-component-lib-footer .govuk-width-container {
+  margin: 0 auto;
+  max-width: 1920px;
+  min-width: 900px;
+  padding-left: 30px;
+  padding-right: 30px;
+}
+
+.ui-component-lib-footer .govuk-footer__meta {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -15px;
+  margin-right: -15px;
+  justify-content: center;
+  max-width: 1860px;
+  min-width: 960px;
+  padding-left: 15px;
+  padding-right: 15px;
+}
+
+.ui-component-lib-footer .govuk-footer__meta-item {
+  margin: 0 15px 25px;
+  min-width: 0;
+}
+
+.ui-component-lib-footer .hmcts-footer__heading {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+  margin: 0 0 15px;
+}
+
+.ui-component-lib-footer .hmcts-footer__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ui-component-lib-footer .hmcts-footer__list--inline {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.ui-component-lib-footer .hmcts-footer__list-item {
+  margin: 0 15px 5px 0;
+}
+
+.ui-component-lib-footer .hmcts-footer__list--stacked .hmcts-footer__list-item {
+  margin-right: 0;
+}
+
+.ui-component-lib-footer .govuk-section-break--l {
+  border: 0;
+  border-top: 1px solid #bfc1c3;
+  margin: 30px 0;
+}
+
+.ui-component-lib-footer .govuk-footer__meta-item--grow {
+  flex: 1;
+  flex-basis: 320px;
+}
+
+.ui-component-lib-footer .govuk-footer__link,
+.ui-component-lib-footer .hmcts-footer__link,
+.ui-component-lib-footer .govuk-js-link {
+  background: none;
+  border: 0;
+  color: #0b0c0c;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.ui-component-lib-footer .visuallyhidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.ui-component-lib-footer .govuk-footer__link:focus,
+.ui-component-lib-footer .hmcts-footer__link:focus,
+.ui-component-lib-footer .govuk-js-link:focus {
+  background-color: #fd0;
+  color: #0b0c0c;
+  outline: 3px solid #fd0;
+  outline-offset: 0;
+}

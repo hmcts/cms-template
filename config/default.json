@@ -1,0 +1,39 @@
+{
+  "service": {
+    "name": "Apply to join HMCTS"
+  },
+  "server": {
+    "port": 3209
+  },
+  "session": {
+    "secret": "cms-template-local-session-secret"
+  },
+  "redis": {
+    "url": "redis://localhost:6379"
+  },
+  "applicationInsights": {
+    "serviceName": "cms-template",
+    "connectionString": "InstrumentationKey=your-instrumentation-key;IngestionEndpoint=https://dc.services.visualstudio.com/",
+    "enabled": false
+  },
+  "ccd": {
+    "caseTypeId": "CMS",
+    "jurisdictionId": "DTSSE",
+    "dataStoreUrl": "http://localhost:4452",
+    "definitionStoreUrl": "http://localhost:4451"
+  },
+  "idam": {
+    "issuer": "http://localhost:5062/o",
+    "clientId": "cms-template",
+    "clientSecret": "cms-template-idam-secret",
+    "redirectUri": "http://localhost:3209/oauth2/callback"
+  },
+  "s2s": {
+    "url": "http://localhost:4502",
+    "microservice": "cms_template",
+    "secret": "cms-template-s2s-secret"
+  },
+  "xui": {
+    "baseUri": "https://manage-case.aat.platform.hmcts.net"
+  }
+}

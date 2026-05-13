@@ -1,0 +1,45 @@
+redis:
+  enabled: false
+  architecture: standalone
+  master:
+    persistence:
+      enabled: false
+  auth:
+    enabled: false
+
+postgres:
+  enabled: false
+  auth:
+    database: cms_template
+    username: cms
+
+nodejs:
+  applicationPort: 3209
+  aadIdentityName: cms
+  ingressHost: cms-template.{{ .Values.global.environment }}.platform.hmcts.net
+  image: "hmctsprod.azurecr.io/cms/template:latest"
+  keyVaults:
+    cms:
+      secrets:
+        - redis-connection-string
+        - cms-template-session-secret
+        - app-insights-connection-string
+        - cms-template-s2s-secret
+        - cms-template-idam-secret
+        - cms-template-postgres-url
+  environment:
+    REDIS_TTL: 6000
+    REDIS_SESSION_PREFIX: "cms-template"
+    CCD_URL: "http://ccd-data-store-api-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal"
+    CCD_DEFINITION_STORE_URL: "http://ccd-definition-store-api-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal"
+    S2S_URL: "http://rpe-service-auth-provider-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal"
+    S2S_MICROSERVICE: cms_template
+    OIDC_REDIRECT_URI: "https://cms-template.{{ .Values.global.environment }}.platform.hmcts.net/oauth2/callback"
+    OIDC_ISSUER: "https://idam-web-public.{{ .Values.global.environment }}.platform.hmcts.net/o"
+    OIDC_CLIENT_ID: cms-template
+    OTEL_SERVICE_NAME: cms-template
+    OTEL_ENABLED: true
+    XUI_BASE_URI: "https://manage-case.{{ .Values.global.environment }}.platform.hmcts.net"
+    CASE_TYPE_ID: CMS
+    JURISDICTION_ID: DTSSE
+    NODE_CONFIG_ENV: "{{ .Values.global.environment }}"

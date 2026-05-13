@@ -1,0 +1,30 @@
+nodejs:
+  # Don't modify below here
+  image: ${IMAGE_NAME}
+  ingressHost: ${SERVICE_FQDN}
+  keyVaults:
+    cms:
+      secrets:
+        - cms-template-s2s-secret
+        - cms-template-idam-secret
+        - app-insights-connection-string
+  environment:
+    REDIS_CONNECTION_STRING: "redis://${SERVICE_NAME}-redis-master:6379"
+    DATABASE_URL: "postgresql://cms:cms@${SERVICE_NAME}-postgresql:5432/cms_template"
+    OIDC_REDIRECT_URI: "https://${SERVICE_FQDN}/oauth2/callback"
+    CCD_URL: "${DATA_STORE_URL_BASE}"
+    CASE_TYPE_ID: "${CASE_TYPE_ID}"
+    XUI_BASE_URI: "${XUI_BASE_URI}"
+
+redis:
+  image:
+    registry: hmctsprod.azurecr.io
+    repository: imported/bitnami/redis
+  enabled: true
+
+postgres:
+  enabled: true
+
+global:
+  security:
+    allowInsecureImages: true

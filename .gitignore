@@ -1,0 +1,42 @@
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+.yarn/cache/
+.yarn/install-state.gz
+.yarn/build-state.yml
+.yarn/unplugged/
+.yarn/sdks/
+.pnp.*
+*.tsbuildinfo
+
+# Test artefacts
+playwright-report/
+test-results/
+allure-results/
+allure-report/
+
+# Prisma generated client
+src/lib/postgres-prisma/generated/
+prisma/generated/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env / secrets
+.env
+.env.local
+.env.*.local
+config/local.json
+config/local-*.json
+
+# Helm rendered values
+charts/**/values.aat.yaml
+charts/**/values.preview.yaml

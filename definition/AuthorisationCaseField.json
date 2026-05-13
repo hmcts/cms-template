@@ -1,0 +1,17 @@
+[
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "applicantName", "UserRole": "citizen", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "applicantName", "UserRole": "caseworker-cms-solicitor", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "applicantName", "UserRole": "caseworker-cms", "CRUD": "CRU" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "applicantEmail", "UserRole": "citizen", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "applicantEmail", "UserRole": "caseworker-cms-solicitor", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "applicantEmail", "UserRole": "caseworker-cms", "CRUD": "CRU" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "dateSubmitted", "UserRole": "citizen", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "dateSubmitted", "UserRole": "caseworker-cms-solicitor", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "dateSubmitted", "UserRole": "caseworker-cms", "CRUD": "CRU" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "caseReferenceShort", "UserRole": "citizen", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "caseReferenceShort", "UserRole": "caseworker-cms-solicitor", "CRUD": "CRU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseFieldID": "caseReferenceShort", "UserRole": "caseworker-cms", "CRUD": "CRU" }
+]
