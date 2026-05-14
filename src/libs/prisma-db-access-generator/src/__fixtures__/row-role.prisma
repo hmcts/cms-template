@@ -1,0 +1,18 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+/// @case-scoped
+model SupportingStatement {
+  id      String @id @default(uuid()) @db.Uuid
+  caseId  String @map("case_id") @db.Uuid
+  /// @row-role
+  role    String
+  content String
+
+  @@map("supporting_statement")
+}

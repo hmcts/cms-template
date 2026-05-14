@@ -1,31 +1,216 @@
 generator client {
   provider = "prisma-client-js"
-  output   = "../generated/prisma"
+  output   = "../src/libs/prisma-client/generated"
+}
+
+generator dbAccess {
+  provider = "node ./node_modules/@hmcts-cft/prisma-db-access-generator/dist/index.js"
+  output   = "./db-access.sql"
 }
 
 datasource db {
   provider = "postgresql"
 }
 
-model DeveloperApplication {
-  id               String   @id @default(cuid())
-  caseRef          String?  @unique @map("case_ref")
-  state            String
-  applicantName    String?  @map("applicant_name")
-  applicantEmail   String?  @map("applicant_email")
-  githubUsername   String?  @map("github_username")
-  location         String?
-  yearsExperience  Int?     @map("years_experience")
-  primaryLanguage  String?  @map("primary_language")
-  frameworks       String[]
-  motivation       String?
-  reviewerNotes    String?  @map("reviewer_notes")
-  reviewerDecision String?  @map("reviewer_decision")
-  submittedById    String?  @map("submitted_by_id")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+enum CaseState {
+  DRAFT
+  AWAITING_SPONSOR
+  AWAITING_REVIEW
+  APPROVED
+  REJECTED
+}
 
-  @@index([state])
-  @@index([applicantEmail])
-  @@map("developer_application")
+enum ReviewOutcome {
+  APPROVED
+  REJECTED
+}
+
+enum AuditOp {
+  I
+  U
+  D
+}
+
+/// @case-scoped via=id
+model Case {
+  id        String    @id @default(uuid()) @db.Uuid
+  reference String    @unique
+  state     CaseState @default(DRAFT)
+  revision  BigInt    @default(0)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  application          Application?
+  applicant            Applicant?
+  supportingStatements SupportingStatement[]
+  review               Review?
+  ccdView              CcdCaseView?
+
+  @@map("case_data")
+}
+
+/// @case-scoped
+model Application {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @unique @map("case_id") @db.Uuid
+
+  /// @access CREATOR:CRU,SPONSOR_1:R,SPONSOR_2:R
+  experience String?
+
+  /// @access CREATOR:CRU
+  previouslyWorkedAtHmcts Boolean? @map("previously_worked_at_hmcts")
+  /// @access CREATOR:CRU
+  previousEmploymentFrom  DateTime? @map("previous_employment_from") @db.Date
+  /// @access CREATOR:CRU
+  previousEmploymentTo    DateTime? @map("previous_employment_to") @db.Date
+
+  dateSubmitted      DateTime?         @map("date_submitted")
+  solicitorDetailsId String?           @unique @map("solicitor_details_id") @db.Uuid
+  solicitorDetails   SolicitorDetails? @relation(fields: [solicitorDetailsId], references: [id])
+
+  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("application")
+}
+
+/// @case-scoped
+model Applicant {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @unique @map("case_id") @db.Uuid
+
+  /// @access CREATOR:CRU,SPONSOR_1:R,SPONSOR_2:R
+  firstName   String?   @map("first_name")
+  /// @access CREATOR:CRU,SPONSOR_1:R,SPONSOR_2:R
+  lastName    String?   @map("last_name")
+  /// @access CREATOR:CRU
+  email       String?
+  /// @access CREATOR:CRU
+  dateOfBirth DateTime? @map("date_of_birth") @db.Date
+
+  addressId String?  @unique @map("address_id") @db.Uuid
+  address   Address? @relation(fields: [addressId], references: [id])
+
+  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("applicant")
+}
+
+/// @case-scoped
+model Address {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @map("case_id") @db.Uuid
+
+  /// @access CREATOR:CRU
+  line1    String?
+  /// @access CREATOR:CRU
+  line2    String?
+  /// @access CREATOR:CRU
+  town     String?
+  /// @access CREATOR:CRU
+  postcode String?
+
+  applicant Applicant?
+
+  @@index([caseId])
+  @@map("address")
+}
+
+/// @case-scoped
+model SolicitorDetails {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @map("case_id") @db.Uuid
+
+  /// @access CREATOR:CRU
+  firmName        String? @map("firm_name")
+  /// @access CREATOR:CRU
+  sraNumber       String? @map("sra_number")
+  /// @access CREATOR:CRU
+  solicitorUserId String? @map("solicitor_user_id")
+
+  application Application?
+
+  @@index([caseId])
+  @@map("solicitor_details")
+}
+
+/// @case-scoped
+model SupportingStatement {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @map("case_id") @db.Uuid
+
+  /// @row-role
+  role    String
+  content String
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([caseId, role])
+  @@map("supporting_statement")
+}
+
+/// @case-scoped
+model Review {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @unique @map("case_id") @db.Uuid
+
+  outcome         ReviewOutcome
+  outcomeReason   String?       @map("outcome_reason")
+  decidedAt       DateTime      @default(now()) @map("decided_at")
+  decidedByUserId String        @map("decided_by_user_id") @db.Uuid
+
+  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("review")
+}
+
+/// @case-scoped
+model CcdCaseView {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @unique @map("case_id") @db.Uuid
+
+  firstName String?   @map("first_name")
+  lastName  String?   @map("last_name")
+  state     CaseState
+  ccdRef    String?   @unique @map("ccd_ref")
+
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("ccd_case_view")
+}
+
+/// @case-scoped
+/// @insert-with-check true
+/// @no-audit
+model CaseEvent {
+  id         BigInt   @id @default(autoincrement())
+  caseId     String   @map("case_id") @db.Uuid
+  revision   BigInt
+  eventId    String   @map("event_id")
+  actor      String   @db.Uuid
+  actorRoles String[] @map("actor_roles")
+  occurredAt DateTime @default(now()) @map("occurred_at")
+  tableName  String   @map("table_name")
+  op         AuditOp
+  rowId      String   @map("row_id") @db.Uuid
+  before     Json?
+  after      Json?
+
+  // No FK to case_data: audit rows must survive cascade deletes of the case.
+
+  @@index([caseId, revision])
+  @@map("case_event")
+}
+
+model ColumnRoleAccess {
+  tableName  String @map("table_name")
+  columnName String @map("column_name")
+  role       String
+  crud       String @db.Char(1)
+
+  @@id([tableName, columnName, role, crud])
+  @@map("column_role_access")
 }

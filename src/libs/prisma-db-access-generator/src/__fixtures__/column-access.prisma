@@ -1,0 +1,23 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+/// @case-scoped via=id
+model Case {
+  id        String  @id @default(uuid()) @db.Uuid
+  reference String  @unique
+  state     String
+
+  /// @access CREATOR:CRU,CONTRIBUTOR:CRU
+  firstName String? @map("first_name")
+  /// @access CREATOR:CRU,CONTRIBUTOR:CRU
+  lastName  String? @map("last_name")
+  /// @access CREATOR:CRU
+  dateOfBirth DateTime? @map("date_of_birth") @db.Date
+
+  @@map("case_data")
+}

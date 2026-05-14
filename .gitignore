@@ -18,8 +18,7 @@ allure-results/
 allure-report/
 
 # Prisma generated client
-src/lib/postgres-prisma/generated/
-prisma/generated/
+src/libs/prisma-client/generated/
 
 # Editors
 .vscode/

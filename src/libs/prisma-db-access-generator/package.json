@@ -1,0 +1,35 @@
+{
+  "name": "@hmcts-cft/prisma-db-access-generator",
+  "version": "0.1.0",
+  "description": "Custom Prisma generator: emits idempotent SQL for row- and column-level access control, audit triggers, masking views, and INSTEAD OF write triggers.",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "prisma-db-access-generator": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json && chmod +x dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@prisma/generator-helper": "^7.0.0"
+  },
+  "dependencies": {
+    "@prisma/generator-helper": "7.8.0"
+  },
+  "devDependencies": {
+    "@prisma/internals": "7.8.0",
+    "@types/node": "24.12.3",
+    "typescript": "6.0.3",
+    "vitest": "4.1.6"
+  }
+}

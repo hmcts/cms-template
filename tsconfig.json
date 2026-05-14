@@ -14,5 +14,5 @@
     "isolatedModules": true
   },
   "include": ["src/**/*", "generated/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/main/assets/**/*", "e2e-tests/**/*"]
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/assets/**/*", "src/libs/**/*", "test/**/*"]
 }

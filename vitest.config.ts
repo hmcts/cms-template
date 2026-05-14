@@ -5,10 +5,11 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     passWithNoTests: true,
-    exclude: ["node_modules", "dist", "e2e-tests"],
+    include: ["src/**/*.test.ts"],
+    exclude: ["node_modules", "dist", "test", "**/__fixtures__/**"],
     coverage: {
       reporter: ["lcov", "text"],
-      reportsDirectory: "coverage"
-    }
-  }
+      reportsDirectory: "coverage",
+    },
+  },
 });

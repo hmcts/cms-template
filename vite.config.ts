@@ -8,7 +8,7 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const assetsPath = path.join(__dirname, "src", "main", "assets");
+const assetsPath = path.join(__dirname, "src", "assets");
 
 function getEntries(assetsPath: string): Record<string, string> {
   const entries: Record<string, string> = {};
@@ -83,9 +83,9 @@ export default defineConfig({
           dest: "."
         },
         {
-          src: "src/main/pages/**/*.{njk,html}",
+          src: "src/pages/**/*.{njk,html}",
           dest: "../pages",
-          rename: (_fileName: string, _fileExtension: string, fullPath: string) => fullPath.split("src/main/pages/")[1]
+          rename: (_fileName: string, _fileExtension: string, fullPath: string) => fullPath.split("src/pages/")[1]
         }
       ]
     })

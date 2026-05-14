@@ -1,9 +1,0 @@
-{
-  "_comment": "Copy to config/local.json (gitignored) and edit to override defaults for your own machine.",
-  "ccd": {
-    "dataStoreUrl": "http://localhost:4452"
-  },
-  "idam": {
-    "issuer": "http://localhost:5062/o"
-  }
-}
