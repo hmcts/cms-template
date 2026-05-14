@@ -5,7 +5,7 @@
 # https://github.com/hmcts/ccd-docker for the latest env var contract for each image.
 #
 # Boot time: ~30s for ES + CCD to become healthy. `ccd-definition-importer`
-# runs last and uploads ./definition on first boot, so your CMS case-type is
+# runs last and uploads ./src/libs/ccd-definition on first boot, so your CMS case-type is
 # registered automatically.
 #
 #   docker compose up -d           # full stack
@@ -152,7 +152,7 @@ services:
       IMPORTER_USERNAME: ccd.docker.default@hmcts.net
       IMPORTER_PASSWORD: password
     volumes:
-      - ./definition:/definitions:ro
+      - ./src/libs/ccd-definition:/definitions:ro
     restart: on-failure
 
 volumes:
