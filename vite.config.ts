@@ -54,6 +54,7 @@ export default defineConfig({
     preprocessorOptions: {
       scss: {
         quietDeps: true,
+        silenceDeprecations: ["import"],
         loadPaths: [path.join(__dirname, "node_modules")]
       }
     },

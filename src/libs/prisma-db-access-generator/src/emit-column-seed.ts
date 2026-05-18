@@ -18,6 +18,6 @@ export function emitColumnSeed(model: ParsedModel): string {
   return [
     `DELETE FROM column_role_access WHERE table_name='${t}';`,
     `INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES`,
-    `${rows.join(",\n")};`,
+    `${rows.join(",\n")};`
   ].join("\n");
 }

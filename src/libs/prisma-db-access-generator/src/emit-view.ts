@@ -12,7 +12,7 @@ export function emitView(model: ParsedModel): string {
     `CREATE OR REPLACE VIEW ${t}_v AS SELECT`,
     `  ${projections.join(",\n  ")}`,
     `FROM ${t};`,
-    `GRANT SELECT, INSERT, UPDATE, DELETE ON ${t}_v TO app_user;`,
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON ${t}_v TO app_user;`
   ].join("\n");
 }
 

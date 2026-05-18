@@ -20,11 +20,7 @@ export interface CaseScopedUser {
  * Do NOT call the unscoped `prisma` from inside `fn` — that acquires a
  * separate connection and skips the role/config setup.
  */
-export async function withCase<T>(
-  user: CaseScopedUser,
-  caseId: string,
-  fn: (db: ScopedClient) => Promise<T>,
-): Promise<T> {
+export async function withCase<T>(user: CaseScopedUser, caseId: string, fn: (db: ScopedClient) => Promise<T>): Promise<T> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe("SET LOCAL ROLE app_user");
     await tx.$executeRaw`SELECT set_config('app.user_id', ${user.id}, true)`;

@@ -32,128 +32,128 @@ services:
     ports:
       - "6379:6379"
 
-  # --- CCD core ---
+  # # --- CCD core ---
 
-  ccd-postgres:
-    image: postgres:14-alpine
-    ports:
-      - "5050:5432"
-    environment:
-      POSTGRES_USER: ccd
-      POSTGRES_PASSWORD: ccd
-      POSTGRES_MULTIPLE_DATABASES: data-store,definition-store
-      POSTGRES_HOST_AUTH_METHOD: trust
-    volumes:
-      - ccd-postgres-data:/var/lib/postgresql/data
+  # ccd-postgres:
+  #   image: postgres:14-alpine
+  #   ports:
+  #     - "5050:5432"
+  #   environment:
+  #     POSTGRES_USER: ccd
+  #     POSTGRES_PASSWORD: ccd
+  #     POSTGRES_MULTIPLE_DATABASES: data-store,definition-store
+  #     POSTGRES_HOST_AUTH_METHOD: trust
+  #   volumes:
+  #     - ccd-postgres-data:/var/lib/postgresql/data
 
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.20
-    ports:
-      - "9200:9200"
-    environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+  # elasticsearch:
+  #   image: docker.elastic.co/elasticsearch/elasticsearch:7.17.20
+  #   ports:
+  #     - "9200:9200"
+  #   environment:
+  #     - discovery.type=single-node
+  #     - xpack.security.enabled=false
+  #     - ES_JAVA_OPTS=-Xms512m -Xmx512m
 
-  logstash:
-    image: hmctspublic.azurecr.io/ccd/logstash:latest
-    depends_on:
-      - ccd-postgres
-      - elasticsearch
-    environment:
-      DB_URL: jdbc:postgresql://ccd-postgres:5432/data-store
-      DB_USER: ccd
-      DB_PWD: ccd
-      ES_HOSTS: elasticsearch:9200
+  # logstash:
+  #   image: hmctspublic.azurecr.io/ccd/logstash:latest
+  #   depends_on:
+  #     - ccd-postgres
+  #     - elasticsearch
+  #   environment:
+  #     DB_URL: jdbc:postgresql://ccd-postgres:5432/data-store
+  #     DB_USER: ccd
+  #     DB_PWD: ccd
+  #     ES_HOSTS: elasticsearch:9200
 
-  ccd-definition-store-api:
-    image: hmctspublic.azurecr.io/ccd/definition-store-api:latest
-    depends_on:
-      - ccd-postgres
-      - idam-simulator
-      - service-auth-provider
-    ports:
-      - "4451:4451"
-    environment:
-      DATA_STORE_DB_HOST: ccd-postgres
-      DATA_STORE_DB_NAME: definition-store
-      DATA_STORE_DB_USERNAME: ccd
-      DATA_STORE_DB_PASSWORD: ccd
-      DEFINITION_STORE_IDAM_KEY: cms-template-idam-secret
-      IDAM_USER_URL: http://idam-simulator:5062
-      IDAM_S2S_URL: http://service-auth-provider:4502
-      S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp
-      ELASTIC_SEARCH_ENABLED: "true"
-      ELASTIC_SEARCH_HOST: elasticsearch
-      ELASTIC_SEARCH_HOSTS: elasticsearch:9200
+  # ccd-definition-store-api:
+  #   image: hmctspublic.azurecr.io/ccd/definition-store-api:latest
+  #   depends_on:
+  #     - ccd-postgres
+  #     - idam-simulator
+  #     - service-auth-provider
+  #   ports:
+  #     - "4451:4451"
+  #   environment:
+  #     DATA_STORE_DB_HOST: ccd-postgres
+  #     DATA_STORE_DB_NAME: definition-store
+  #     DATA_STORE_DB_USERNAME: ccd
+  #     DATA_STORE_DB_PASSWORD: ccd
+  #     DEFINITION_STORE_IDAM_KEY: cms-template-idam-secret
+  #     IDAM_USER_URL: http://idam-simulator:5062
+  #     IDAM_S2S_URL: http://service-auth-provider:4502
+  #     S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp
+  #     ELASTIC_SEARCH_ENABLED: "true"
+  #     ELASTIC_SEARCH_HOST: elasticsearch
+  #     ELASTIC_SEARCH_HOSTS: elasticsearch:9200
 
-  ccd-data-store-api:
-    image: hmctspublic.azurecr.io/ccd/data-store-api:latest
-    depends_on:
-      - ccd-postgres
-      - ccd-definition-store-api
-      - elasticsearch
-      - idam-simulator
-      - service-auth-provider
-    ports:
-      - "4452:4452"
-    environment:
-      DATA_STORE_DB_HOST: ccd-postgres
-      DATA_STORE_DB_NAME: data-store
-      DATA_STORE_DB_USERNAME: ccd
-      DATA_STORE_DB_PASSWORD: ccd
-      DEFINITION_STORE_HOST: http://ccd-definition-store-api:4451
-      IDAM_USER_URL: http://idam-simulator:5062
-      IDAM_S2S_URL: http://service-auth-provider:4502
-      DATA_STORE_S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp
-      ELASTIC_SEARCH_ENABLED: "true"
-      ELASTIC_SEARCH_HOSTS: elasticsearch:9200
-      ELASTIC_SEARCH_DATA_NODES_HOSTS: http://elasticsearch:9200
+  # ccd-data-store-api:
+  #   image: hmctspublic.azurecr.io/ccd/data-store-api:latest
+  #   depends_on:
+  #     - ccd-postgres
+  #     - ccd-definition-store-api
+  #     - elasticsearch
+  #     - idam-simulator
+  #     - service-auth-provider
+  #   ports:
+  #     - "4452:4452"
+  #   environment:
+  #     DATA_STORE_DB_HOST: ccd-postgres
+  #     DATA_STORE_DB_NAME: data-store
+  #     DATA_STORE_DB_USERNAME: ccd
+  #     DATA_STORE_DB_PASSWORD: ccd
+  #     DEFINITION_STORE_HOST: http://ccd-definition-store-api:4451
+  #     IDAM_USER_URL: http://idam-simulator:5062
+  #     IDAM_S2S_URL: http://service-auth-provider:4502
+  #     DATA_STORE_S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp
+  #     ELASTIC_SEARCH_ENABLED: "true"
+  #     ELASTIC_SEARCH_HOSTS: elasticsearch:9200
+  #     ELASTIC_SEARCH_DATA_NODES_HOSTS: http://elasticsearch:9200
 
-  # --- Identity / S2S ---
+  # # --- Identity / S2S ---
 
-  idam-simulator:
-    image: hmctspublic.azurecr.io/idam/idam-simulator:latest
-    ports:
-      - "5062:5062"
-    environment:
-      SIMULATOR_JWT_ISSUER: http://localhost:5062/o
-      SIMULATOR_OIDC_USERS_0_USERNAME: citizen@dev.local
-      SIMULATOR_OIDC_USERS_0_PASSWORD: password
-      SIMULATOR_OIDC_USERS_0_ROLES: citizen
-      SIMULATOR_OIDC_USERS_1_USERNAME: recruiter@dev.local
-      SIMULATOR_OIDC_USERS_1_PASSWORD: password
-      SIMULATOR_OIDC_USERS_1_ROLES: caseworker-cms-solicitor
-      SIMULATOR_OIDC_USERS_2_USERNAME: hr@dev.local
-      SIMULATOR_OIDC_USERS_2_PASSWORD: password
-      SIMULATOR_OIDC_USERS_2_ROLES: caseworker-cms
+  # idam-simulator:
+  #   image: hmctspublic.azurecr.io/idam/idam-simulator:latest
+  #   ports:
+  #     - "5062:5062"
+  #   environment:
+  #     SIMULATOR_JWT_ISSUER: http://localhost:5062/o
+  #     SIMULATOR_OIDC_USERS_0_USERNAME: citizen@dev.local
+  #     SIMULATOR_OIDC_USERS_0_PASSWORD: password
+  #     SIMULATOR_OIDC_USERS_0_ROLES: citizen
+  #     SIMULATOR_OIDC_USERS_1_USERNAME: recruiter@dev.local
+  #     SIMULATOR_OIDC_USERS_1_PASSWORD: password
+  #     SIMULATOR_OIDC_USERS_1_ROLES: caseworker-cms-solicitor
+  #     SIMULATOR_OIDC_USERS_2_USERNAME: hr@dev.local
+  #     SIMULATOR_OIDC_USERS_2_PASSWORD: password
+  #     SIMULATOR_OIDC_USERS_2_ROLES: caseworker-cms
 
-  service-auth-provider:
-    image: hmctspublic.azurecr.io/rpe/service-auth-provider:latest
-    ports:
-      - "4502:4502"
-    environment:
-      MICROSERVICE_KEYS_CCD_DATA: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_CCD_GW: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_CCD_DEFINITION: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_CMS_TEMPLATE: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_XUI_WEBAPP: AAAAAAAAAAAAAAAA
+  # service-auth-provider:
+  #   image: hmctspublic.azurecr.io/rpe/service-auth-provider:latest
+  #   ports:
+  #     - "4502:4502"
+  #   environment:
+  #     MICROSERVICE_KEYS_CCD_DATA: AAAAAAAAAAAAAAAA
+  #     MICROSERVICE_KEYS_CCD_GW: AAAAAAAAAAAAAAAA
+  #     MICROSERVICE_KEYS_CCD_DEFINITION: AAAAAAAAAAAAAAAA
+  #     MICROSERVICE_KEYS_CMS_TEMPLATE: AAAAAAAAAAAAAAAA
+  #     MICROSERVICE_KEYS_XUI_WEBAPP: AAAAAAAAAAAAAAAA
 
-  # --- One-shot: import our case-type definition ---
+  # # --- One-shot: import our case-type definition ---
 
-  ccd-definition-importer:
-    image: hmctspublic.azurecr.io/ccd/definition-importer:latest
-    depends_on:
-      - ccd-definition-store-api
-    environment:
-      IDAM_USER_URL: http://idam-simulator:5062
-      IDAM_S2S_URL: http://service-auth-provider:4502
-      DEFINITION_STORE_HOST: http://ccd-definition-store-api:4451
-      IMPORTER_USERNAME: ccd.docker.default@hmcts.net
-      IMPORTER_PASSWORD: password
-    volumes:
-      - ./src/libs/ccd-definition:/definitions:ro
-    restart: on-failure
+  # ccd-definition-importer:
+  #   image: hmctspublic.azurecr.io/ccd/definition-importer:latest
+  #   depends_on:
+  #     - ccd-definition-store-api
+  #   environment:
+  #     IDAM_USER_URL: http://idam-simulator:5062
+  #     IDAM_S2S_URL: http://service-auth-provider:4502
+  #     DEFINITION_STORE_HOST: http://ccd-definition-store-api:4451
+  #     IMPORTER_USERNAME: ccd.docker.default@hmcts.net
+  #     IMPORTER_PASSWORD: password
+  #   volumes:
+  #     - ./src/libs/ccd-definition:/definitions:ro
+  #   restart: on-failure
 
 volumes:
   cms-postgres-data:

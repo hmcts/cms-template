@@ -75,7 +75,7 @@ function parseModel(model: RawModel): ParsedModel {
     caseScoped,
     rowRoleField,
     insertWithCheckTrue,
-    auditTriggerSkip,
+    auditTriggerSkip
   };
 }
 
@@ -99,7 +99,7 @@ function parseField(field: RawField): ParsedField {
     name: field.name,
     columnName: field.dbName ?? field.name,
     isRowRole,
-    access,
+    access
   };
 }
 

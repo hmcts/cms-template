@@ -18,7 +18,7 @@ export function emitPolicies(model: ParsedModel): string {
     `DROP POLICY IF EXISTS ${t}_update ON ${t};`,
     `CREATE POLICY ${t}_update ON ${t} FOR UPDATE USING (${using}) WITH CHECK (${using});`,
     `DROP POLICY IF EXISTS ${t}_delete ON ${t};`,
-    `CREATE POLICY ${t}_delete ON ${t} FOR DELETE USING (${using});`,
+    `CREATE POLICY ${t}_delete ON ${t} FOR DELETE USING (${using});`
   ].join("\n");
 }
 

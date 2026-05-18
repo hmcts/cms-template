@@ -1,27 +1,35 @@
 import type { Request, Response } from "express";
 
 const en = {
-  title: "Apply to join HMCTS",
-  intro: "Use this service to apply for a developer role at HMCTS, or to manage existing applications.",
-  startButton: "Start application",
-  signIn: {
-    heading: "If you already have an account",
-    description: "Sign in to manage your existing application or submit one on behalf of someone else.",
-    linkText: "Sign in"
-  }
+  title: "Apply to join HMCTS as a developer",
+  useThisService: "Use this service to:",
+  serviceList: ["apply to become a developer at HMCTS", "provide a supporting statement for another developer's application"],
+  beforeYouStart: "Before you start",
+  youWillNeed: "You'll need:",
+  needsList: [
+    "your name, date of birth, and address",
+    "details of any previous employment at HMCTS",
+    "a summary of your development experience",
+    "two existing HMCTS developers who can sponsor your application"
+  ],
+  startButton: "Start now"
 };
 
 const cy = {
-  title: "Gwneud cais i ymuno â HMCTS",
-  intro: "Defnyddiwch y gwasanaeth hwn i wneud cais am rôl datblygwr yn HMCTS, neu i reoli ceisiadau presennol.",
-  startButton: "Dechrau cais",
-  signIn: {
-    heading: "Os oes gennych gyfrif yn barod",
-    description: "Mewngofnodwch i reoli eich cais presennol neu gyflwyno un ar ran rhywun arall.",
-    linkText: "Mewngofnodi"
-  }
+  title: "Gwneud cais i ymuno â HMCTS fel datblygwr",
+  useThisService: "Defnyddiwch y gwasanaeth hwn i:",
+  serviceList: ["wneud cais i ddod yn ddatblygwr yn HMCTS", "darparu datganiad cefnogi ar gyfer cais datblygwr arall"],
+  beforeYouStart: "Cyn i chi ddechrau",
+  youWillNeed: "Bydd angen:",
+  needsList: [
+    "eich enw, dyddiad geni, a chyfeiriad",
+    "manylion unrhyw gyflogaeth flaenorol yn HMCTS",
+    "crynodeb o'ch profiad datblygu",
+    "dau ddatblygwr HMCTS presennol a all noddi eich cais"
+  ],
+  startButton: "Dechrau nawr"
 };
 
-export const GET = async (_req: Request, res: Response) => {
+export const GET = (_req: Request, res: Response) => {
   res.render("index", { en, cy });
 };

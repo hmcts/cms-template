@@ -19,6 +19,7 @@ export async function createApp(): Promise<Express> {
   await getPropertiesVolumeSecrets({ chartPath, omit: ["DATABASE_URL", "REDIS_URL"] });
 
   const { default: config } = await import("config");
+  const isDev = process.env.NODE_ENV !== "production";
   const app = express();
 
   app.set("trust proxy", 1);
@@ -27,14 +28,7 @@ export async function createApp(): Promise<Express> {
   app.use(monitoringMiddleware(config.get("applicationInsights")));
   app.use(configureNonce());
   app.use(configureHelmet());
-  app.use(
-    "/assets",
-    express.static(path.join(__dirname, "../../dist/assets"), {
-      setHeaders: (res) => {
-        res.removeHeader("Content-Length");
-      }
-    })
-  );
+
   await configureRedis(app, config);
   configurePrismaClient(app);
   app.use(
@@ -56,9 +50,16 @@ export async function createApp(): Promise<Express> {
       caseTypeId: config.get("ccd.caseTypeId"),
       jurisdictionId: config.get("ccd.jurisdictionId")
     },
-    assetOptions: {
-      distPath: path.join(__dirname, "../../dist")
-    }
+    assetOptions: isDev
+      ? {
+          viteConfigFile: path.join(__dirname, "../vite.config.ts"),
+          entries: {
+            index_js: "/src/assets/js/main.ts",
+            index_css: "/src/assets/css/index.scss",
+            xui_css: "/src/assets/css/xui.scss"
+          }
+        }
+      : { distPath: path.join(__dirname, "../../dist") }
   });
 
   await configureCookieManager(app, {

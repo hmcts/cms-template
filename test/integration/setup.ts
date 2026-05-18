@@ -11,7 +11,7 @@ export default async function setup() {
       `Integration tests require Postgres at ${url}.\n` +
         `Bring it up with \`yarn deps:up\` and apply bootstrap + migrations:\n` +
         `  yarn db:bootstrap && yarn db:migrate:dev\n\n` +
-        `Underlying error: ${(err as Error).message}`,
+        `Underlying error: ${(err as Error).message}`
     );
   } finally {
     await client.end();

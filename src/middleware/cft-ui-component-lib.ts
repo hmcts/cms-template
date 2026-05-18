@@ -35,7 +35,7 @@ export function configureCftUiComponentLib(app: Express): void {
 
     res.locals.xuiHeaderModel = buildHeaderModel({
       xuiBaseUrl,
-      user: { roles, displayName: session.user?.name },
+      user: { roles, displayName: session.user?.name }
     });
     res.locals.xuiFooterModel = buildFooterModel();
 

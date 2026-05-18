@@ -6,6 +6,6 @@ export function emitAuditTrigger(model: ParsedModel): string {
   return [
     `DROP TRIGGER IF EXISTS audit_${t} ON ${t};`,
     `CREATE TRIGGER audit_${t} AFTER INSERT OR UPDATE OR DELETE ON ${t}`,
-    `FOR EACH ROW EXECUTE FUNCTION audit_case_scoped_table();`,
+    `FOR EACH ROW EXECUTE FUNCTION audit_case_scoped_table();`
   ].join("\n");
 }

@@ -22,7 +22,7 @@ export function emitSql(models: ParsedModel[]): string {
       emitAuditTrigger(model),
       emitView(model),
       emitInsteadOfTrigger(model),
-      emitColumnSeed(model),
+      emitColumnSeed(model)
     ].filter(Boolean);
     blocks.push(parts.join("\n\n"));
   }

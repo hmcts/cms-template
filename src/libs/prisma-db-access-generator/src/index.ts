@@ -10,7 +10,7 @@ generatorHandler({
   onManifest: () => ({
     version: "0.1.0",
     defaultOutput: "../prisma/db-access.sql",
-    prettyName: "DB Access SQL",
+    prettyName: "DB Access SQL"
   }),
   onGenerate: async (options) => {
     const out = options.generator.output?.value;
@@ -25,8 +25,8 @@ generatorHandler({
         .map((f) => ({
           name: f.name,
           dbName: f.dbName,
-          documentation: f.documentation,
-        })),
+          documentation: f.documentation
+        }))
     }));
 
     const parsed = parseModels(rawModels);
@@ -34,5 +34,5 @@ generatorHandler({
 
     await mkdir(path.dirname(out), { recursive: true });
     await writeFile(out, sql, "utf-8");
-  },
+  }
 });

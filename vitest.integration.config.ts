@@ -11,7 +11,7 @@ export default defineConfig({
     poolOptions: { forks: { singleFork: true } },
     coverage: {
       reporter: ["lcov", "text"],
-      reportsDirectory: "coverage-integration",
-    },
-  },
+      reportsDirectory: "coverage-integration"
+    }
+  }
 });

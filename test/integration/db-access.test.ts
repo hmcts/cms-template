@@ -28,20 +28,20 @@ beforeAll(async () => {
     `INSERT INTO case_data (id, reference, state, revision) VALUES
        ($1, 'CASE-A', 'DRAFT', 0),
        ($2, 'CASE-B', 'DRAFT', 0)`,
-    [CASE_A, CASE_B],
+    [CASE_A, CASE_B]
   );
 
   await admin.query(
     `INSERT INTO applicant (id, case_id, first_name, last_name, date_of_birth) VALUES
        ($1, $2, 'Pat', 'Morgan', '1980-01-15')`,
-    [randomUUID(), CASE_A],
+    [randomUUID(), CASE_A]
   );
 
   await admin.query(
     `INSERT INTO supporting_statement (id, case_id, role, content) VALUES
        ($1, $2, 'SPONSOR_1', 'first sponsor statement'),
        ($3, $2, 'SPONSOR_2', 'second sponsor statement')`,
-    [SS_1, CASE_A, SS_2],
+    [SS_1, CASE_A, SS_2]
   );
 });
 
@@ -49,10 +49,7 @@ afterAll(async () => {
   await admin.end();
 });
 
-async function asApp<T>(
-  vars: { userId: string; caseId: string; roles: string },
-  fn: (client: pg.PoolClient) => Promise<T>,
-): Promise<T> {
+async function asApp<T>(vars: { userId: string; caseId: string; roles: string }, fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await admin.connect();
   try {
     await client.query("BEGIN");
@@ -75,10 +72,7 @@ async function asApp<T>(
   }
 }
 
-async function asAppCommit<T>(
-  vars: { userId: string; caseId: string; roles: string },
-  fn: (client: pg.PoolClient) => Promise<T>,
-): Promise<T> {
+async function asAppCommit<T>(vars: { userId: string; caseId: string; roles: string }, fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await admin.connect();
   try {
     await client.query("BEGIN");
@@ -138,13 +132,10 @@ describe("RLS: row-role tagging on supporting_statement", () => {
   });
 
   it("holding both roles sees both rows", async () => {
-    const rows = await asApp(
-      { userId: USER_A, caseId: CASE_A, roles: "SPONSOR_1,SPONSOR_2" },
-      async (c) => {
-        const r = await c.query("SELECT role FROM supporting_statement ORDER BY role");
-        return r.rows.map((row) => row.role);
-      },
-    );
+    const rows = await asApp({ userId: USER_A, caseId: CASE_A, roles: "SPONSOR_1,SPONSOR_2" }, async (c) => {
+      const r = await c.query("SELECT role FROM supporting_statement ORDER BY role");
+      return r.rows.map((row) => row.role);
+    });
     expect(rows).toEqual(["SPONSOR_1", "SPONSOR_2"]);
   });
 });
@@ -172,7 +163,7 @@ describe("Column masking: applicant_v", () => {
     await expect(
       asApp({ userId: USER_A, caseId: CASE_A, roles: "SPONSOR_1" }, async (c) => {
         await c.query("UPDATE applicant_v SET date_of_birth = '1999-01-01'");
-      }),
+      })
     ).rejects.toThrow(/no write permission on applicant.date_of_birth/);
   });
 });
@@ -182,16 +173,10 @@ describe("Audit", () => {
     // Commit a supporting_statement insert as a SPONSOR_1 user so it persists for inspection.
     const newId = randomUUID();
     await asAppCommit({ userId: USER_A, caseId: CASE_A, roles: "SPONSOR_1" }, async (c) => {
-      await c.query(
-        "INSERT INTO supporting_statement (id, case_id, role, content) VALUES ($1, $2, 'SPONSOR_1', 'audit test')",
-        [newId, CASE_A],
-      );
+      await c.query("INSERT INTO supporting_statement (id, case_id, role, content) VALUES ($1, $2, 'SPONSOR_1', 'audit test')", [newId, CASE_A]);
     });
 
-    const eventRows = await admin.query(
-      "SELECT op, actor, actor_roles, table_name, after FROM case_event WHERE row_id = $1",
-      [newId],
-    );
+    const eventRows = await admin.query("SELECT op, actor, actor_roles, table_name, after FROM case_event WHERE row_id = $1", [newId]);
     expect(eventRows.rows).toHaveLength(1);
     expect(eventRows.rows[0].op).toBe("I");
     expect(eventRows.rows[0].actor).toBe(USER_A);

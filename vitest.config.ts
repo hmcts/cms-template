@@ -9,7 +9,7 @@ export default defineConfig({
     exclude: ["node_modules", "dist", "test", "**/__fixtures__/**"],
     coverage: {
       reporter: ["lcov", "text"],
-      reportsDirectory: "coverage",
-    },
-  },
+      reportsDirectory: "coverage"
+    }
+  }
 });

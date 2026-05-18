@@ -15,9 +15,7 @@ async function run(fixture: string): Promise<string> {
     name: m.name,
     dbName: m.dbName,
     documentation: m.documentation,
-    fields: m.fields
-      .filter((f) => f.kind === "scalar" || f.kind === "enum")
-      .map((f) => ({ name: f.name, dbName: f.dbName, documentation: f.documentation })),
+    fields: m.fields.filter((f) => f.kind === "scalar" || f.kind === "enum").map((f) => ({ name: f.name, dbName: f.dbName, documentation: f.documentation }))
   }));
   return emitSql(parseModels(rawModels));
 }
