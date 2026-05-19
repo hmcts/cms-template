@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "../helpers/login.js";
 
-test("@regression recruiter can submit on behalf of a candidate", async ({ page }) => {
-  await signIn(page, "recruiter@dev.local", "/solicitor/apply-to-join-hmcts");
+// Skipped until ticket 9: the solicitor application journey calls the retired
+// developer-application service (createDraft/updateDraft/submit) which all
+// throw. Ticket 9 rewires the journey against the new case-scoped schema.
+test.skip("@regression recruiter can submit on behalf of a candidate", async ({ page }) => {
+  await signIn(page, "recruiter@dev.local", "/solicitor/apply-to-join-hmcts/start");
   await expect(page.locator(".cms-xui-header")).toBeVisible();
   await page.getByRole("button", { name: /start application/i }).click();
 

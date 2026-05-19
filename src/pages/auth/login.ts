@@ -3,7 +3,7 @@ import type { CmsSession, CmsUser, UserType } from "../../middleware/session-use
 import { findStubUserByEmail, findStubUserBySub, STUB_USERS } from "./stub-users.js";
 
 const HOLDING_PAGE: Record<UserType, string> = {
-  citizen: "/apply-to-join-hmcts",
+  citizen: "/apply-to-join-hmcts/start",
   solicitor: "/solicitor",
   caseworker: "/caseworker"
 };

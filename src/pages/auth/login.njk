@@ -4,9 +4,9 @@
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <h1 class="govuk-heading-xl">{{ en.title }}</h1>
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
 
-      <p class="govuk-body">{{ en.intro }}</p>
+      <p class="govuk-body">{{ intro }}</p>
 
       {% if users.length === 0 %}
         <p class="govuk-body">No stub user matches the requested identity.</p>
@@ -17,7 +17,7 @@
             <input type="hidden" name="returnTo" value="{{ returnTo }}" />
             <input type="hidden" name="expected_sub" value="{{ expectedSub }}" />
             {{ govukButton({
-              text: en.signInAs + " " + user.name + " (" + user.userType + ")",
+              text: signInAs + " " + user.name + " (" + user.userType + ")",
               classes: "govuk-button--secondary",
               type: "submit"
             }) }}

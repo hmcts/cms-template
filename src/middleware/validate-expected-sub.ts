@@ -14,6 +14,12 @@ import type { CmsSession } from "./session-user.js";
  */
 export function validateExpectedSub(): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
+    // /auth/* drives the login flow itself; bouncing here would loop forever
+    // when expected_sub is present in the URL and the user is anonymous.
+    if (req.path.startsWith("/auth/")) {
+      return next();
+    }
+
     const raw = req.query.expected_sub;
     const expectedSub = Array.isArray(raw) ? raw[0] : raw;
     if (typeof expectedSub !== "string" || expectedSub.length === 0) {

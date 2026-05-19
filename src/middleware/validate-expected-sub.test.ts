@@ -5,12 +5,24 @@ import { validateExpectedSub } from "./validate-expected-sub.js";
 
 describe("validateExpectedSub", () => {
   it("should call next when expected_sub query param is absent", () => {
-    const req = { query: {}, session: {}, originalUrl: "/foo" } as unknown as Request;
+    const req = { query: {}, session: {}, originalUrl: "/foo", path: "/foo" } as unknown as Request;
     const next = vi.fn() as unknown as NextFunction;
 
     validateExpectedSub()(req, {} as Response, next);
 
     expect(next).toHaveBeenCalledOnce();
+  });
+
+  it("should skip the check on /auth/* paths to avoid login loops", () => {
+    const req = { query: { expected_sub: "u-1" }, session: {}, originalUrl: "/auth/login?expected_sub=u-1", path: "/auth/login" } as unknown as Request;
+    const next = vi.fn() as unknown as NextFunction;
+    const redirect = vi.fn();
+    const res = { redirect } as unknown as Response;
+
+    validateExpectedSub()(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(redirect).not.toHaveBeenCalled();
   });
 
   it("should call next when req.user.sub matches expected_sub", () => {
@@ -19,7 +31,8 @@ describe("validateExpectedSub", () => {
       query: { expected_sub: "u-hr-1" },
       session: { user },
       user,
-      originalUrl: "/x?expected_sub=u-hr-1"
+      originalUrl: "/x?expected_sub=u-hr-1",
+      path: "/x"
     } as unknown as Request;
     const next = vi.fn() as unknown as NextFunction;
 
@@ -35,7 +48,8 @@ describe("validateExpectedSub", () => {
       query: { expected_sub: "u-recruiter-1" },
       session: { user },
       user,
-      originalUrl: "/caseworker/case/x?expected_sub=u-recruiter-1"
+      originalUrl: "/caseworker/case/x?expected_sub=u-recruiter-1",
+      path: "/caseworker/case/x"
     } as unknown as Request;
     const next = vi.fn() as unknown as NextFunction;
     const redirect = vi.fn();
@@ -57,7 +71,8 @@ describe("validateExpectedSub", () => {
     const req = {
       query: { expected_sub: "u-hr-1" },
       session: {},
-      originalUrl: "/foo?expected_sub=u-hr-1&other=1"
+      originalUrl: "/foo?expected_sub=u-hr-1&other=1",
+      path: "/foo"
     } as unknown as Request;
     const next = vi.fn() as unknown as NextFunction;
     const redirect = vi.fn();

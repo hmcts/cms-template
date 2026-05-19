@@ -81,7 +81,7 @@ describe("POST /auth/login", () => {
 
     POST(req, res);
 
-    expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts");
+    expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/start");
   });
 
   it("should redirect to solicitor holding page for solicitor login", () => {
@@ -110,7 +110,7 @@ describe("POST /auth/login", () => {
 
     POST(req, res);
 
-    expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts");
+    expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/start");
   });
 
   it("should 400 when email is missing", () => {
