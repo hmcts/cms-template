@@ -1,6 +1,6 @@
 import { expressSessionRedis } from "@hmcts-cft/express-session-redis";
 import type { Express } from "express";
-import { type RedisClientType, createClient } from "redis";
+import { createClient, type RedisClientType } from "redis";
 
 declare module "express-serve-static-core" {
   interface Locals {

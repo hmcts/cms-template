@@ -2,7 +2,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import pkg from "@prisma/generator-helper";
+
 const { generatorHandler } = pkg;
+
 import { emitSql } from "./emit-sql.js";
 import { parseModels } from "./parse-annotations.js";
 

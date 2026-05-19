@@ -1,0 +1,52 @@
+import type { NextFunction, Request, RequestHandler, Response } from "express";
+import type { CaseState } from "../libs/prisma-client/prisma.js";
+
+/**
+ * Page-level guard. Must mount AFTER `prismaClient()` — relies on
+ * `req.db` for an RLS-scoped read of the case. Looks the case up by
+ * `:caseRef`, 404s if not visible, 409-renders if the case state is not
+ * in the allowed list.
+ */
+export function requireCaseState(...states: CaseState[]): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.db) {
+      return next(new Error("requireCaseState must run after prismaClient()"));
+    }
+
+    const caseRef = readCaseRef(req);
+    if (!caseRef) return res.status(404).end();
+
+    const row = await req.db.case.findUnique({ where: { reference: caseRef }, select: { state: true } });
+    if (!row) return res.status(404).end();
+
+    if (!states.includes(row.state)) {
+      return res.status(409).render("errors/case-state-locked", {
+        en: { ...lockedLocalsEn, currentState: row.state, requiredStates: states.join(", ") },
+        cy: { ...lockedLocalsCy, currentState: row.state, requiredStates: states.join(", ") }
+      });
+    }
+
+    next();
+  };
+}
+
+const lockedLocalsEn = {
+  title: "This case cannot be changed right now",
+  intro: "You can only continue this action when the case is in one of these states:",
+  currentLabel: "Current state",
+  back: "Return to start"
+};
+
+const lockedLocalsCy = {
+  title: "Ni ellir newid yr achos hwn ar hyn o bryd",
+  intro: "Gallwch barhau dim ond pan fydd yr achos yn un o'r cyflyrau hyn:",
+  currentLabel: "Cyflwr presennol",
+  back: "Dychwelyd i'r dudalen ddechrau"
+};
+
+function readCaseRef(req: Request): string | undefined {
+  const raw = req.params.caseRef;
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw) && raw.length > 0) return raw[0];
+  return undefined;
+}

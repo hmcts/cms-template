@@ -24,27 +24,31 @@ export function configurePrismaClient(app: Express): void {
 
 /**
  * Wraps the request in `withCase()`. Must run after authentication so that
- * `req.session.user?.sub` is set, and after a route that exposes `caseId` on
- * `req.params`.
- *
- * Not mounted in app.ts yet — there are no routes consuming `req.db`
- * until tickets 6+. Importable from page handlers when needed.
+ * `req.user?.sub` is set, and after a route that exposes `caseRef` on
+ * `req.params`. The case reference is resolved to its uuid via an
+ * unscoped lookup; downstream RLS still enforces every read/write inside
+ * `withCase`.
  */
 export function prismaClient(): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const caseIdParam = req.params.caseId;
-    const caseId = Array.isArray(caseIdParam) ? caseIdParam[0] : caseIdParam;
+    const caseRefParam = req.params.caseRef;
+    const caseRef = Array.isArray(caseRefParam) ? caseRefParam[0] : caseRefParam;
     const session = req.session as CmsSession;
     const userId = session.user?.sub;
 
-    if (!caseId || !userId) {
+    if (!caseRef || !userId) {
       return next();
     }
 
-    const roles = await resolveRolesForCase(userId, caseId);
+    const caseRow = await prisma.case.findUnique({ where: { reference: caseRef }, select: { id: true } });
+    if (!caseRow) {
+      return next();
+    }
+
+    const roles = await resolveRolesForCase(userId, caseRow.id);
 
     try {
-      await withCase({ id: userId, roles }, caseId, async (db) => {
+      await withCase({ id: userId, roles }, caseRow.id, async (db) => {
         req.db = db;
         await new Promise<void>((resolve, reject) => {
           res.once("finish", () => resolve());

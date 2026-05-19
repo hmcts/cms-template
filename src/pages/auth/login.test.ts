@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
-import { GET, POST, isSafeReturnTo } from "./login.js";
+import { GET, isSafeReturnTo, POST } from "./login.js";
 
 describe("isSafeReturnTo", () => {
   it("should accept local paths", () => {

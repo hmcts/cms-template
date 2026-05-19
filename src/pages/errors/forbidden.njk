@@ -1,0 +1,16 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-xl">{{ en.title }}</h1>
+
+      {{ govukButton({ text: en.back, href: "/" }) }}
+
+      <form method="post" action="/auth/logout" class="govuk-!-margin-top-3">
+        {{ govukButton({ text: en.signOut, classes: "govuk-button--secondary", type: "submit" }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

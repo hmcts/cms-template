@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type { CmsSession, CmsUser, UserType } from "../../middleware/session-user.js";
-import { STUB_USERS, findStubUserByEmail, findStubUserBySub } from "./stub-users.js";
+import { findStubUserByEmail, findStubUserBySub, STUB_USERS } from "./stub-users.js";
 
 const HOLDING_PAGE: Record<UserType, string> = {
   citizen: "/apply-to-join-hmcts",

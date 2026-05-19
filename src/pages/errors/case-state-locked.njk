@@ -1,0 +1,17 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-xl">{{ en.title }}</h1>
+
+      <p class="govuk-body">{{ en.intro }}</p>
+      <p class="govuk-body govuk-!-font-weight-bold">{{ en.requiredStates }}</p>
+
+      <p class="govuk-body">{{ en.currentLabel }}: {{ en.currentState }}</p>
+
+      {{ govukButton({ text: en.back, href: "/" }) }}
+    </div>
+  </div>
+{% endblock %}
