@@ -1,326 +1,278 @@
-# Ticket 3 — Login flow, user middleware, role / state guards, XUI handoff
+# Ticket 3 — Login flow, user middleware, role and case-state guards, XUI handoff
 
 Wire authentication, the two access-control middlewares the rest of the journeys depend on, and the XUI ↔ cms-template handoff shape from the [Decentralised professional journeys PoC](https://tools.hmcts.net/confluence/spaces/RRFM/pages/1923744323/Decentralised+professional+journeys). After this ticket the application has:
 
-- a real session-shaped login (stub-IDAM under the hood — same call sequence as production),
-- a typed `req.user`,
+- a real OIDC authorization-code flow with PKCE against IDAM (the [`rse-idam-simulator`](https://github.com/hmcts/rse-cft-lib) locally, real IDAM in deployed environments),
+- a typed `req.user` populated from the OIDC userinfo response,
 - two declarative guards (`requireRole`, `requireCaseState`) that every handler can opt into,
 - `expected_sub` validation on inbound deep-links from XUI,
-- a logout chain that mirrors PCS's tactical logout mitigation.
+- a logout chain that destroys the local session and calls `/o/endSession`.
 
-References: [`../PROJECT_SPECIFICATION.md`](../PROJECT_SPECIFICATION.md) § "User journey overview" and § "Roles". [`../ticket-1/SPECIFICATION.md`](../ticket-1/SPECIFICATION.md) for the scoped client / `req.db` substrate this ticket layers onto. The [Decentralised professional journeys PoC](https://tools.hmcts.net/confluence/spaces/RRFM/pages/1923744323/Decentralised+professional+journeys) for the XUI integration shape.
+References: [`../PROJECT_SPECIFICATION.md`](../PROJECT_SPECIFICATION.md) § "User journey overview" and § "Roles". [`../ticket-1/SPECIFICATION.md`](../ticket-1/SPECIFICATION.md) for the scoped client / `req.db` substrate this ticket layers onto. The [Decentralised professional journeys PoC](https://tools.hmcts.net/confluence/spaces/RRFM/pages/1923744323/Decentralised+professional+journeys) for the XUI integration shape. PCS's [`apps/pcs/pcs-frontend/src/main/modules/oidc/oidc.ts`](../../../../pcs/pcs-frontend/src/main/modules/oidc/oidc.ts) as the reference OIDC client.
 
 ## Design context
 
-The PoC pattern (PCS, the reference implementation):
+The PoC pattern, as implemented by PCS:
 
 - **No XUI session reuse.** XUI does not publish a token-bearing cookie at the platform domain. Each decentralised frontend runs its own full OIDC client against IDAM.
 - **SSO is at the IDAM level.** When the user arrives from XUI with an IDAM browser session already established, the decentralised frontend's `/oauth2/callback` round-trip completes silently — IDAM remembers the user.
 - **XUI hands off via deep-link** with `?expected_sub=<idamUserId>` appended. The decentralised frontend validates the param against its current session's `sub` and forces re-auth on mismatch (covers the multi-IDAM-account edge case).
-- **Logout chains.** A professional signing out of the decentralised frontend redirects to `${xuiBaseUri}/auth/logout`, which chains to IDAM `/o/endSession`. Citizens skip XUI and chain directly to IDAM.
+- **Logout chains.** A user signing out of the decentralised frontend redirects to IDAM `/o/endSession`, which clears the IDAM browser session and returns the user to a post-logout page.
 
-This ticket implements all of the above against a **stub IDAM** — a local route that picks a stub user and issues a fake token. The URL shape, session shape, and middleware sequence match production. Replacing the stub with a real OIDC client (e.g. `openid-client` configured against IDAM) is the production wiring; out of scope here.
+The implementation uses `openid-client@6.8.4` and runs against the rse-idam-simulator (`hmctspublic.azurecr.io/hmcts/rse/rse-idam-simulator`) for local dev and E2E. Production swaps the issuer to `https://idam-web-public.aat.platform.hmcts.net/o` (or the equivalent prod URL) with no code change.
 
 ## Deliverables
 
 ### 1. Session user model (`src/middleware/session-user.ts`)
 
-Move `CmsUser` / `CmsSession` out of `stub-oidc.ts` into a new module that owns user shape and is depended on by every guard. New shape:
+Owns the user shape and `deriveUserType()`. Depended on by every guard and by the OIDC callback handler.
 
 ```ts
 export type UserType = "citizen" | "solicitor" | "caseworker";
 
 export interface CmsUser {
-  sub: string;            // IDAM user id (the OIDC `sub` claim)
+  sub: string;            // IDAM `sub` claim
   email: string;
   name: string;
   userType: UserType;     // derived from idamRoles
   idamRoles: string[];    // raw IDAM role list
-  accessToken: string;    // IDAM access token (JWT) — stubbed
-  idToken: string;        // IDAM id_token — needed for IDAM logout's id_token_hint
+  accessToken: string;
+  idToken: string;
   refreshToken: string;
-  orgId?: string;         // solicitor only
+  orgId?: string;
 }
 
 export interface CmsSession extends Session {
   user?: CmsUser;
-  returnTo?: string;      // populated by requireRole, consumed by /auth/login POST
+  returnTo?: string;            // populated by /auth/login, consumed by callback
+  oidcCodeVerifier?: string;    // PKCE handshake state
+  oidcNonce?: string;
 }
 ```
 
-The path-keyed `developerApplication` blob currently on `CmsSession` is removed — drafts live in Postgres under the ticket-1 schema, not the session.
-
-`deriveUserType(idamRoles: string[]): UserType`:
+`deriveUserType(idamRoles: string[]): UserType` truth table:
 
 | IDAM role present | userType |
 |---|---|
 | `caseworker-cms-solicitor` | `solicitor` |
 | `caseworker-cms` (and not `…-solicitor`) | `caseworker` |
 | `citizen` | `citizen` |
-| anything else | throw at login time — unsupported account |
+| anything else | throw — unsupported account |
 
-Solicitor takes precedence over caseworker because the solicitor IDAM string contains the caseworker substring.
+Solicitor takes precedence because `caseworker-cms-solicitor` contains the caseworker substring.
 
-### 2. Stub IDAM login (`src/pages/auth/login.ts`, `src/pages/auth/login.njk`)
+### 2. OIDC client setup (`src/middleware/oidc.ts`)
 
-Single OIDC-shaped flow — no `type=xui` split. The route's job is to behave like IDAM's hosted login page for both citizens and professionals.
+Single async `setupOidcClient()` called from `createApp()` once at boot:
 
-- **`GET /auth/login`** — renders the stub login form. Query string:
-  - `returnTo` — local path the user is sent back to on success. Validated (must start with `/`, no `//`, no scheme). Mismatched/missing → fall back to the holding page for the user's type.
-  - `expected_sub` (optional) — propagated through to the POST as a hidden field. If present, the user picker filters to only the stub user with the matching `sub`.
-  - Lists all stub users (or just the matching one if `expected_sub` is set) as a button-per-user form. In production this is replaced by IDAM's hosted login; the stub picker is the dev fiction.
-- **`POST /auth/login`** — body `{ email, returnTo?, expected_sub? }`. Looks the email up in the stub table, builds a `CmsUser` (computing `userType` via `deriveUserType`, manufacturing fake `sub`/`accessToken`/`idToken`/`refreshToken`), persists it on `req.session.user`, then redirects to:
-  1. `req.body.returnTo` if it passes the same validation as on GET, else
-  2. the holding page for the userType:
-     - `citizen` → `/apply-to-join-hmcts`
-     - `solicitor` → `/solicitor`
-     - `caseworker` → `/caseworker`
+1. Run `openid-client` discovery against `config.idam.issuer` (the IDAM `.well-known/openid-configuration` endpoint).
+2. If the issuer is `http://localhost:...`, allow insecure discovery (simulator is plain HTTP) and seed the three stub identities via `POST /testing-support/accounts` so the auth flow has users to authenticate against.
+3. Cache the resolved `Configuration` for later request handlers (`getOidcClient()`).
 
-Stub user table is the same three identities as today, now with `sub`, `idamRoles`, stub tokens:
+The simulator users seeded:
 
-```ts
-const STUB_USERS: CmsUser[] = [
-  {
-    sub: "u-citizen-1", email: "citizen@dev.local", name: "Alex Citizen",
-    userType: "citizen", idamRoles: ["citizen"],
-    accessToken: stubJwt("u-citizen-1"), idToken: stubJwt("u-citizen-1"), refreshToken: "stub-refresh",
-  },
-  {
-    sub: "u-recruiter-1", email: "recruiter@dev.local", name: "Riley Recruiter",
-    userType: "solicitor", idamRoles: ["caseworker-cms-solicitor"], orgId: "ORG-DTSSE-PARTNERS",
-    accessToken: stubJwt("u-recruiter-1"), idToken: stubJwt("u-recruiter-1"), refreshToken: "stub-refresh",
-  },
-  {
-    sub: "u-hr-1", email: "hr@dev.local", name: "Harper Reviewer",
-    userType: "caseworker", idamRoles: ["caseworker-cms"],
-    accessToken: stubJwt("u-hr-1"), idToken: stubJwt("u-hr-1"), refreshToken: "stub-refresh",
-  },
-];
+```
+citizen@dev.local   /password   roles=[citizen]
+recruiter@dev.local /password   roles=[caseworker-cms-solicitor]
+hr@dev.local        /password   roles=[caseworker-cms]
 ```
 
-`stubJwt(sub)` emits an unsigned JWT (`{ "alg": "none" }` header + a body containing `sub`, `roles`, `iat`, `exp` 1h out). Sufficient for downstream code paths that decode-but-don't-verify the token (e.g. building XUI header models in later tickets). Real signing comes with the production OIDC client.
+These are the only stub identities — there is no hardcoded user table inside cms-template.
 
-The path-inference auto-signin currently in `stubOidc()` is removed.
+### 3. `/auth/login` — kick off OIDC
 
-### 3. `setUser` middleware (`src/middleware/set-user.ts`)
+Single GET handler at `src/pages/auth/login.ts`:
 
-Replaces `stubOidc`. Reads `req.session.user` and assigns to `req.user`. No DB calls. Always `next()`.
+1. Validate `returnTo` (must start with `/`, no `//`, no scheme). If valid, persist on `req.session.returnTo`.
+2. Generate `code_verifier` + `code_challenge` (S256). Persist verifier on `req.session.oidcCodeVerifier`.
+3. If the simulator does not advertise PKCE (it does, in fact), also generate a `nonce` and persist it.
+4. Call `session.save(...)` to flush the verifier/returnTo to Redis before redirecting (avoids a race where IDAM redirects back to the callback before our session is persisted).
+5. Redirect to IDAM `/o/authorize?...` with `redirect_uri=config.idam.redirectUri`, `scope=config.idam.scope` (`openid profile roles`), `code_challenge`, `code_challenge_method=S256`.
 
-Module augmentation:
+`isSafeReturnTo()` is exported and unit-tested.
 
-```ts
-declare module "express-serve-static-core" {
-  interface Request {
-    user?: CmsUser;
-  }
-}
-```
+### 4. `/oauth2/callback` — exchange code
 
-Wired in `app.ts` immediately after `configureRedis(app, config)` (which owns the session) and before any router or guard. The existing `stubOidc()` import and call are deleted.
+Single GET handler at `src/pages/oauth2/callback/index.ts`:
 
-### 4. `validateExpectedSub` middleware (`src/middleware/validate-expected-sub.ts`)
+1. Read `oidcCodeVerifier` + `oidcNonce` off the session. Missing verifier → 400.
+2. Call `client.authorizationCodeGrant(oidc, currentUrl, { pkceCodeVerifier, idTokenExpected: true })`.
+3. Decode the id_token claims to extract `sub`. Call `client.fetchUserInfo(oidc, accessToken, sub)`.
+4. Read roles either from the userinfo response or the id_token claims. Pass to `deriveUserType()`.
+5. Build a `CmsUser` and persist on `req.session.user`. Clear `oidcCodeVerifier`, `oidcNonce`, `returnTo`.
+6. `session.save(...)` then redirect to `returnTo` or the holding page for the user type:
+   - `citizen` → `/apply-to-join-hmcts/start`
+   - `solicitor` → `/solicitor`
+   - `caseworker` → `/caseworker`
 
-Implements the PoC's "Identity Consistency" check. Runs after `setUser`, before any guard.
+### 5. `/auth/logout` — destroy + chain
 
-```ts
-export function validateExpectedSub(): RequestHandler;
-```
+`src/pages/auth/logout.ts` exports both GET and POST (XUI's tactical-logout pattern is GET; our own sign-out buttons POST).
 
-Behaviour:
+1. Read `idToken` from session (for `id_token_hint`).
+2. Destroy the session.
+3. Redirect to IDAM `/o/endSession` with `post_logout_redirect_uri=<origin>/auth/logged-out` and `id_token_hint`.
+4. **Simulator caveat**: rse-idam-simulator advertises `end_session_endpoint` in its discovery doc but the endpoint returns 404. When `config.idam.issuer` is localhost the handler short-circuits and redirects straight to `/auth/logged-out`. Real IDAM honours the chain.
 
-1. If `req.query.expected_sub` is absent → `next()` (no-op).
-2. If `req.user?.sub === expected_sub` → `next()`.
-3. Else (no user, or wrong user): destroy `req.session.user` (so a stale session is cleared), then redirect to `/auth/login?returnTo=<originalUrl-with-expected_sub-stripped>&expected_sub=<expected_sub>`.
+`/auth/logged-out` is a single page with a button back to `/`. EN + CY copy.
 
-Mounted globally in `app.ts` after `setUser`, before the router. This means every route — guarded or not — honours the param if XUI ever forwards a user to a non-guarded endpoint.
+### 6. `setUser` middleware (`src/middleware/set-user.ts`)
 
-### 5. `requireRole` middleware (`src/middleware/require-role.ts`)
+Trivially copies `req.session.user` to `req.user`. Always calls `next()`. Module augmentation declares `Request.user?: CmsUser`. Wired in `app.ts` immediately after `configureRedis(app, config)` and before the router.
+
+### 7. `validateExpectedSub` middleware (`src/middleware/validate-expected-sub.ts`)
+
+Mounted globally after `setUser()`. For any URL XUI might deep-link into:
+
+1. Skip the check on `/auth/*` paths — anonymous users hitting login with an `expected_sub` in the query would loop forever otherwise.
+2. If `req.query.expected_sub` is absent → `next()`.
+3. If `req.user?.sub === expected_sub` → `next()`.
+4. Else: destroy `req.session.user`, redirect to `/auth/login?returnTo=<originalUrl-with-expected_sub-stripped>&expected_sub=<expected_sub>`.
+
+### 8. `requireRole` middleware (`src/middleware/require-role.ts`)
 
 ```ts
 export function requireRole(...allowed: UserType[]): RequestHandler;
 ```
 
 Behaviour:
-
-1. If `req.user` is undefined → redirect `302 /auth/login?returnTo=<encoded req.originalUrl>`. No `type=xui` split (IDAM hosts the login for everyone; the stub stands in).
-2. If `req.user.userType` is not in `allowed` → render `errors/forbidden.njk` with HTTP 403. Minimal GOV.UK error page, EN+CY copy, link back to `/`, sign-out link.
+1. Anon (`req.user` undefined) → `302 /auth/login?returnTo=<originalUrl>`.
+2. Wrong type → `res.status(403).render("errors/forbidden")`.
 3. Otherwise `next()`.
 
-Note: `requireRole('citizen', 'solicitor')` (mixed) is allowed. The login destination is the same regardless of mix.
-
-### 6. `requireCaseState` middleware (`src/middleware/require-case-state.ts`)
+### 9. `requireCaseState` middleware (`src/middleware/require-case-state.ts`)
 
 ```ts
 export function requireCaseState(...states: CaseState[]): RequestHandler;
 ```
 
-Pre-conditions:
-- Must run **after** `prismaClient()` — relies on `req.db`. If `req.db` is undefined, call `next(new Error("requireCaseState must run after prismaClient()"))`.
-- Reads `req.params.caseRef`.
+Pre-condition: must run after `prismaClient()` (asserts `req.db` is set, else `next(new Error("…"))`).
 
-Behaviour:
-1. `const c = await req.db.case.findUnique({ where: { reference: caseRef }, select: { state: true } });`
-2. `c` is null → 404 (RLS already filtered; either no access or no such case).
-3. `c.state` not in `states` → render `errors/case-state-locked.njk` with HTTP 409, locals `{ currentState, requiredStates }`. EN+CY.
-4. Otherwise `next()`.
+1. Reads `req.params.caseRef`. Resolves to a case via the scoped client.
+2. Case not found → 404.
+3. State not in allowed list → `res.status(409).render("errors/case-state-locked", { currentState, requiredStates })`.
+4. Else `next()`.
 
-### 7. Param naming alignment (`src/middleware/prisma-client.ts`)
+### 10. `prismaClient()` middleware — param alignment
 
-`prismaClient()` currently reads `req.params.caseId`. The existing routes (`/solicitor/case/[caseRef]`, `/caseworker/case/[caseRef]`) use `caseRef`. This ticket aligns them: the middleware reads `req.params.caseRef`, resolves `reference → id` via `req.db.case.findUnique({ where: { reference }, select: { id: true } })` before opening `withCase`. If the reference is unknown, `next()` is called without setting `req.db` — the RLS-protected handler then 404s.
+`prismaClient()` reads `req.params.caseRef` (previously `caseId`), resolves the reference to a uuid via an unscoped `case.findUnique({ where: { reference }, select: { id: true } })`, then opens `withCase` with the uuid. The unscoped lookup returns nothing but the uuid; RLS still enforces every read/write inside the transaction.
 
-The `findUnique` runs against the **unscoped** client (`app.locals.unscopedDb`) — the lookup happens *before* `withCase` opens its scoped transaction, so RLS isn't applied. This is fine: the lookup returns the uuid only, and the subsequent `withCase` + downstream queries enforce access. (Alternative: change `withCase`'s signature to accept `reference` and resolve inside the transaction. Considered; rejected because every other caller of `withCase` works in uuids and the asymmetry is more confusing than the small unscoped lookup.)
+### 11. XUI inbound deep-link router
 
-### 8. XUI inbound deep-link router (`src/pages/cases/[caseRef]/event/[eventId]/index.ts`)
+`src/pages/cases/[caseRef]/event/[eventId]/index.ts` — `GET` guarded by `requireRole("solicitor", "caseworker")`, dispatches on `eventId`:
 
-The PoC defines two inbound URL shapes XUI redirects to:
+- `ext:reviewApplication` → `/caseworker/case/<caseRef>/review-application`
+- `ext:viewCase` → `/<userType>/case/<caseRef>`
+- default → 404 + `errors/unknown-event`
 
-- `:baseUrl/cases/:caseRef/event/:eventId?expected_sub=…`
-- `:baseUrl/cases/case-create/:jurisdiction/:caseType/:eventId?expected_sub=…`
+Two event ids known this ticket; later tickets add more.
 
-This ticket implements the **first** as a generic handler that dispatches to the right cms-template page based on `eventId`. The second (case create) is deferred to ticket 9 (solicitor application journey) — the URL contract is documented here so ticket 9 follows it.
+### 12. Mounting guards on pages
 
-Handler:
-
-```ts
-export const middleware = [requireRole("solicitor", "caseworker")];
-export const GET = (req, res) => {
-  const { caseRef, eventId } = req.params;
-  switch (eventId) {
-    case "ext:reviewApplication":
-      return res.redirect(`/caseworker/case/${caseRef}/review-application`);
-    case "ext:viewCase":
-      return res.redirect(`/${req.user!.userType}/case/${caseRef}`);
-    default:
-      return res.status(404).render("errors/unknown-event", { eventId });
-  }
-};
-```
-
-For ticket 3 only two event ids are mapped (the ones existing pages cover). Later tickets add cases as they add events. The handler relies on `validateExpectedSub` having already run (mounted globally), so by the time it executes either the user matches `expected_sub` or they've been bounced to login.
-
-### 9. Mounting the guards
-
-Guards mount **per page module**. `@hmcts-cft/simple-router` extracts handlers from `GET`/`POST`/etc. exports only (see `extractHandlers` in `route-loader.ts`), and accepts either a function or an array. The convention is therefore to prepend guards into the array:
+`@hmcts-cft/simple-router` extracts handlers from `GET`/`POST` exports only; each export can be a function **or an array of functions** (`route-loader.ts:42-49`). Guards prepend into the array:
 
 ```ts
 const guards = [requireRole("caseworker"), prismaClient()];
 export const GET = [...guards, async (req, res) => { … }];
-export const POST = [...guards, async (req, res) => { … }];
 ```
 
-Order matters — `prismaClient()` always before `requireCaseState`. Local `guards` const avoids repeating the list across HTTP methods on the same page.
+Specific mountings:
 
-| Module(s) | Middleware order |
+| Module(s) | Guards |
 |---|---|
-| `auth/login`, `auth/logout` | none |
+| `auth/*`, `oauth2/callback/*` | none |
 | `/` (index), `(global)/*` | none |
 | `caseworker/index.ts` | `requireRole("caseworker")` |
 | `caseworker/case/[caseRef]/*` | `requireRole("caseworker")`, `prismaClient()` |
-| `caseworker/review-application/*` | `requireRole("caseworker")`, `prismaClient()`, `requireCaseState("AWAITING_REVIEW")` |
+| `caseworker/review-application/*` | `requireRole("caseworker")` (caseRef lives in the query string; `requireCaseState` lands when ticket 12 reworks this route onto a `:caseRef` segment) |
 | `solicitor/index.ts` | `requireRole("solicitor")` |
 | `solicitor/case/[caseRef]/*` | `requireRole("solicitor")`, `prismaClient()` |
-| `cases/[caseRef]/event/[eventId]` | `requireRole("solicitor", "caseworker")` (XUI inbound) |
-| `(citizen)/apply-to-join-hmcts/(start)/*` | `requireRole("citizen")` |
-| `(citizen)/apply-to-join-hmcts/(personal-details \| experience \| check-answers)/*` | declared as intent for ticket 6 — these pages don't yet carry `:caseRef`. Ticket 6 reworks the citizen journey onto the new schema and adds the `requireCaseState("DRAFT")` guard then. |
-| `(citizen)/apply-to-join-hmcts/(confirmation)` | `requireRole("citizen")` |
+| `solicitor/apply-to-join-hmcts/*` | `requireRole("solicitor")` |
+| `cases/[caseRef]/event/[eventId]` | `requireRole("solicitor", "caseworker")` |
+| `(citizen)/apply-to-join-hmcts/*` | `requireRole("citizen")` |
 
-### 10. Logout chain (`src/pages/auth/logout.ts`)
+### 13. xui-bridge helper
 
-Two routes:
+`src/libs/xui-bridge/return-url.ts` exports `xuiCaseDetailsUrl(caseRef, xuiBaseUri)` for later tickets to build the return-to-XUI URL on event completion.
 
-- **`POST /auth/logout`** — destroys `req.session.user`, then redirects per user type:
-  - `solicitor` or `caseworker` → `${xuiBaseUri}/auth/logout` (PCS's tactical mitigation — XUI's own logout chains down to IDAM `/o/endSession`).
-  - `citizen` → `${idamWebPublicUri}/o/endSession?id_token_hint=<idToken>&post_logout_redirect_uri=<base>/`.
-  - In dev with stub IDAM, both chain destinations are stubbed: a tiny stub endpoint at `/auth/stub-end-session` that just redirects to `/`. Toggle controlled by `idam.useStub` config (default `true` outside production).
+### 14. Error templates
 
-- **`GET /auth/logged-out`** — the post-logout landing page. EN+CY. Single button back to `/`. No auth required.
+Three new Nunjucks files under `src/pages/errors/`:
 
-Config additions:
+- `forbidden.njk` (HTTP 403)
+- `case-state-locked.njk` (HTTP 409 with `currentState`/`requiredStates` locals)
+- `unknown-event.njk` (HTTP 404 with `eventId` local)
+
+All extend `_layouts/citizen.njk`, EN + CY. Templates use flat locale keys (`{{ title }}`) — `@hmcts-cft/express-govuk-starter`'s render interceptor flattens `{ en, cy }` into the chosen locale's keys.
+
+### 15. Config
 
 ```jsonc
 // config/default.json
 {
-  "xui": { "baseUri": "https://manage-case.aat.platform.hmcts.net" },
   "idam": {
-    "webPublicUri": "https://idam-web-public.aat.platform.hmcts.net",
-    "useStub": true
+    "issuer": "http://localhost:5062/o",
+    "clientId": "cms-template",
+    "clientSecret": "cms-template-idam-secret",
+    "redirectUri": "http://localhost:3209/oauth2/callback",
+    "scope": "openid profile roles"
   }
 }
 ```
 
-`xui.baseUri` already exists. `idam.*` is new.
+`custom-environment-variables.json` maps each to the conventional IDAM env var. No `useStub` flag — localhost issuer detection drives the simulator-specific behaviour (seed + endSession bypass).
 
-### 11. Holding pages and XUI return URL
+### 16. Docker compose
 
-The existing `/`, `/solicitor`, `/caseworker`, `/apply-to-join-hmcts/(start)` pages serve as the holding/landing destinations after login. No new templates.
+`docker-compose.yml` boots `hmctspublic.azurecr.io/hmcts/rse/rse-idam-simulator:latest` on port 5062 alongside Postgres + Redis. The simulator stores arbitrary users via `/testing-support/accounts` (seeded at app boot).
 
-The PoC's "return journey" responsibility — when a professional finishes a task on cms-template, redirect back to XUI — is implemented by a small helper exported alongside the XUI config:
+### 17. Tests
 
-```ts
-// src/libs/xui-bridge/return-url.ts
-export function xuiCaseDetailsUrl(caseRef: string): string;
-```
+**Unit** (colocated, `*.test.ts`):
+- `session-user.test.ts` — `deriveUserType` truth table
+- `set-user.test.ts` — copies session.user → req.user
+- `validate-expected-sub.test.ts` — no param / match / mismatch / `/auth/*` skip
+- `require-role.test.ts` — anon redirect, wrong type 403, allowed pass-through
+- `require-case-state.test.ts` — no `req.db` errors, 404 / 409 / pass-through
+- `login.test.ts` — `isSafeReturnTo` validation rules
+- `xui-bridge/return-url.test.ts` — URL composition
+- `stub-jwt.test.ts` — removed (the stub is gone)
 
-The helper is exported in this ticket but not yet used — ticket 10/11/12 will call it from their event-completion handlers. Wiring it now means later tickets don't have to rediscover the URL contract.
+Prisma + openid-client mocked. No DB / network for unit tests.
 
-### 12. Error templates
+**Integration** (`test/integration/require-case-state.test.ts`): three cases against a real Postgres via `withCase` — DRAFT pass, AWAITING_SPONSOR 409, unknown ref 404.
 
-Three new Nunjucks files under `src/pages/errors/`:
+**E2E** (`test/e2e/tests/auth.spec.ts`): nine scenarios driving the real OIDC handshake against the simulator —
+1. anon caseworker route → IDAM login form
+2. anon solicitor route → IDAM login form
+3. citizen sign-in → `/apply-to-join-hmcts/start`
+4. caseworker sign-in → `/caseworker`
+5. solicitor sign-in → `/solicitor`
+6. wrong-type → 403 forbidden page
+7. matching `expected_sub` → inbound router redirects through to the target page
+8. mismatching `expected_sub` → session cleared + bounced to login
+9. logout → `/auth/logged-out`
 
-- `forbidden.njk` — HTTP 403 user-friendly page. EN+CY.
-- `case-state-locked.njk` — HTTP 409 with `currentState`, `requiredStates` locals. EN+CY.
-- `unknown-event.njk` — HTTP 404 when XUI redirects with an `ext:` event id cms-template doesn't recognise. EN+CY.
-
-Templates only — no handler `.ts` files. The middlewares render them directly with `res.status(...).render(...)`.
-
-### 13. Tests
-
-**Unit tests** (colocated, `*.test.ts`):
-- `require-role.test.ts` — anon → login redirect, wrong type → 403, right type → next, mixed allowed list.
-- `require-case-state.test.ts` — no `req.db` → error, no case → 404, wrong state → 409 render, right state → next.
-- `validate-expected-sub.test.ts` — no param → next, param matches → next, param mismatches → session cleared + redirect, param present but no session → redirect.
-- `set-user.test.ts` — session absent → no `req.user`, session present → populated.
-- `session-user.test.ts` — `deriveUserType` truth table including solicitor-precedence-over-caseworker.
-- `auth/login.test.ts` — `returnTo` validation (rejects `//evil.com`, `https://evil.com`; accepts `/foo`, `/foo?bar=baz`).
-- `auth/logout.test.ts` — citizen → IDAM endSession URL with `id_token_hint`; solicitor/caseworker → XUI `/auth/logout`; both clear the session first; stub mode flips both to `/auth/stub-end-session`.
-
-All Prisma access mocked. No DB required for any unit test in this ticket.
-
-**Integration tests** (`test/integration/require-case-state.integration.test.ts`):
-- Case in DRAFT, hit a `requireCaseState("DRAFT")`-guarded route → 200.
-- Same case in AWAITING_SPONSOR → 409.
-- Anonymous → 302 to `/auth/login`.
-
-**E2E tests** (`test/e2e/auth.spec.ts`):
-- Three scenarios, one per user type: unauthenticated visit a guarded page → land on stub login → submit → land on the correct holding page → user name visible in the GOV.UK header.
-- One XUI-handoff scenario: visit `/cases/case-001/event/ext:reviewApplication?expected_sub=u-hr-1` cold → bounced to login → pick the matching stub user → land on `/caseworker/case/case-001/review-application`.
-- One mismatch scenario: signed in as `u-hr-1`, hit `/cases/case-001/event/ext:viewCase?expected_sub=u-recruiter-1` → session cleared + bounced to login.
+The `signIn` helper fills the simulator's username/password form. The simulator returns the **email** as the OIDC `sub` claim (real IDAM uses a UUID); the helper test data uses email-as-sub.
 
 ## Out of scope
 
-- Real IDAM OIDC integration (client registration, JWKS validation, refresh-token rotation, real endSession). The stub stands in.
+- Real IDAM in deployed environments — config flips `idam.issuer` to the deployed IDAM URL, no code change.
 - Real Role Assignment Service call — `resolveRolesForCase` continues to return `[]` until Ticket 4.
 - The `:base/cases/case-create/:jurisdiction/:caseType/:eventId` inbound URL — Ticket 9 (solicitor application journey).
-- Anti-CSRF on the login form — `@hmcts-cft/express-govuk-starter` already provides CSRF via session helpers; we rely on that.
+- Anti-CSRF on POST endpoints — `@hmcts-cft/express-govuk-starter` provides CSRF via session helpers; we rely on that.
 - Audit logging of login/logout events — Ticket 13.
-- Two-factor, step-up, IDAM PIN flows — out of scope for the demo.
-- A user-switch UI in dev — sign out and back in as someone else.
-- Real `id_token_hint` validation — stub tokens are unsigned and only used for endSession URL construction.
+- Real `id_token_hint` validation in the simulator's endSession (it doesn't implement endSession at all).
 
 ## Acceptance
 
-- `GET /caseworker` unauthenticated → `302 /auth/login?returnTo=%2Fcaseworker`.
-- `GET /solicitor` unauthenticated → `302 /auth/login?returnTo=%2Fsolicitor`.
-- `GET /apply-to-join-hmcts` unauthenticated → `302 /auth/login?returnTo=%2Fapply-to-join-hmcts`.
+- `GET /caseworker` unauthenticated → `302 /auth/login` → IDAM login form.
 - `GET /` unauthenticated → `200`.
-- `POST /auth/login` with `email=citizen@dev.local`, `returnTo=/apply-to-join-hmcts` → `302 /apply-to-join-hmcts`, session populated, `req.user.userType === "citizen"` on the next request.
-- `POST /auth/login` with `returnTo=//evil.com` → falls back to the holding page for the user type.
-- A signed-in citizen hitting `/caseworker` → renders `errors/forbidden.njk` with HTTP 403 (not a redirect).
-- A signed-in caseworker hitting `/caseworker/case/<ref>/review-application` for a case in DRAFT → renders the state-locked error with HTTP 409.
-- `GET /cases/case-001/event/ext:reviewApplication?expected_sub=u-hr-1` signed in as `u-hr-1` → `302 /caseworker/case/case-001/review-application`.
-- Same URL signed in as a *different* user → session cleared and `302 /auth/login?returnTo=...&expected_sub=u-hr-1`.
-- `POST /auth/logout` signed in as a caseworker → `302 https://manage-case.aat.platform.hmcts.net/auth/logout` (or `/auth/stub-end-session` with `idam.useStub=true`); session is empty afterwards.
-- `POST /auth/logout` signed in as a citizen → `302 https://idam-web-public.aat.platform.hmcts.net/o/endSession?id_token_hint=…&post_logout_redirect_uri=…` (or stub equivalent).
-- `req.user` is set on every request after `setUser`; no production code reads `req.session.user` outside `set-user.ts` and `auth/*.ts`.
-- All unit tests pass without a database.
-- The integration and E2E suites pass against the docker stack.
+- After IDAM authentication: `req.user` populated, `sub` from the id_token claim, `userType` derived from IDAM roles.
+- Signed-in citizen hitting `/caseworker` → `403` + forbidden page (not a redirect).
+- A signed-in caseworker hitting `/cases/CMS-1/event/ext:reviewApplication?expected_sub=hr@dev.local` → `302 /caseworker/case/CMS-1/review-application`.
+- Same URL signed in as a different user → session cleared and bounced to login.
+- `GET /auth/logout` → session destroyed + IDAM endSession URL (or `/auth/logged-out` direct against the simulator).
+- `req.user` is set on every request after `setUser`; no production code reads `req.session.user` outside `set-user.ts` and `oauth2/callback/`.
+- All unit tests pass without a database or network.
+- The integration and E2E suites pass against the docker stack (Postgres + Redis + rse-idam-simulator).

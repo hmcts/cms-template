@@ -48,7 +48,12 @@ cms-template/
 │   │   ├── redis.ts            # configureRedis(app, config) → app.locals.redis + session store
 │   │   ├── prisma-client.ts    # configurePrismaClient(app) → app.locals.unscopedDb + prismaClient() request handler
 │   │   ├── cft-ui-component-lib.ts # configureCftUiComponentLib(app) — styles, nunjucks, xui header/footer locals
-│   │   └── stub-oidc.ts        # Dev-only stub user injection (CmsUser, CmsSession live here)
+│   │   ├── session-user.ts     # CmsUser / CmsSession / deriveUserType — owns identity shape
+│   │   ├── set-user.ts         # setUser() — copies session.user onto req.user
+│   │   ├── validate-expected-sub.ts # Identity-consistency check for XUI deep-links
+│   │   ├── require-role.ts     # requireRole(...userTypes) page guard
+│   │   ├── require-case-state.ts # requireCaseState(...states) page guard (needs prismaClient)
+│   │   └── oidc.ts             # setupOidcClient() — openid-client discovery + simulator seed
 │   ├── libs/                   # Workspace libs (each its own package.json, linked via portal:)
 │   │   ├── prisma-client/      # Generated Prisma client + withCase/withBypass wrappers
 │   │   │   ├── prisma.ts       # Singleton + PrismaPg adapter + pg.Pool
@@ -56,8 +61,13 @@ cms-template/
 │   │   │   └── generated/      # prisma generate output (gitignored)
 │   │   ├── prisma-db-access-generator/ # Custom Prisma generator (emits db-access.sql)
 │   │   ├── ccd-client/         # CCD proxy-case client (createCase, updateCaseShell)
-│   │   └── role-assignment-service/    # resolveRolesForCase stub (RAS integration lands later)
+│   │   ├── role-assignment-service/    # resolveRolesForCase stub (RAS integration lands later)
+│   │   └── xui-bridge/         # xuiCaseDetailsUrl helper for the post-event return journey
 │   ├── pages/                  # File-system-routed Express handlers via @hmcts-cft/simple-router
+│   │   ├── auth/               # /auth/login (kick off OIDC), /auth/logout, /auth/logged-out
+│   │   ├── oauth2/callback/    # OIDC authorization-code exchange
+│   │   ├── cases/[caseRef]/event/[eventId]/ # XUI inbound deep-link dispatcher
+│   │   └── errors/             # forbidden / case-state-locked / unknown-event templates
 │   ├── assets/                 # SCSS + client TS, bundled by Vite into dist/assets/
 │   └── locales/                # en/cy translations
 ├── test/
@@ -85,6 +95,16 @@ Claude must follow these instructions strictly when contributing code. Rules and
 - **Tests**: Write tests for all new features and bug fixes. Aim for >80% on business logic. Unit tests live next to source as `*.test.ts`. DB-backed tests live in `test/integration/` and end with `.test.ts`.
 - **Colocate unit tests** with the code they test (e.g. `src/middleware/redis.ts` ↔ `src/middleware/redis.test.ts`).
 - **Encapsulation**: Do not expose internal functions in order to test them.
+
+## Authentication
+
+OIDC authorization-code flow with PKCE against IDAM (the `rse-idam-simulator` locally, real IDAM in deployed environments). See `docs/ticket-3/SPECIFICATION.md` for the full design and the [Decentralised professional journeys PoC](https://tools.hmcts.net/confluence/spaces/RRFM/pages/1923744323/Decentralised+professional+journeys) for the XUI ↔ frontend contract this implements. The contract:
+
+- `src/middleware/oidc.ts` runs `openid-client` discovery at boot against `config.idam.issuer`. When the issuer is `localhost` it also seeds the three stub identities (`citizen@dev.local`, `recruiter@dev.local`, `hr@dev.local`) via `/testing-support/accounts`.
+- `/auth/login` redirects to IDAM's `/o/authorize` with PKCE. `/oauth2/callback/` exchanges the code, calls `/o/userinfo`, derives `userType` from IDAM roles via `deriveUserType()`, and persists a `CmsUser` on the session. `/auth/logout` destroys the session and chains to `/o/endSession` (short-circuits to `/auth/logged-out` against the simulator — its endSession returns 404 despite being in the discovery doc).
+- `req.user` is the single typed read site for identity. Handlers never reach into `req.session.user` outside `set-user.ts` and `oauth2/callback/`.
+- **Page guards** mount via the simple-router array convention: `export const GET = [requireRole("caseworker"), prismaClient(), handler]`. `requireRole` redirects anonymous → `/auth/login?returnTo=...` and 403s on type mismatch. `requireCaseState` reads the case via `req.db` (RLS-scoped) and 409s when state isn't allowed.
+- **XUI deep-link** at `/cases/[caseRef]/event/[eventId]` dispatches `ext:*` event ids to the right cms-template page. Inbound URLs may carry `?expected_sub=...`; `validateExpectedSub` (mounted globally) destroys the local session and forces re-auth on mismatch. `/auth/*` is exempt from the check to avoid login loops.
 
 ## Database access control
 
@@ -158,7 +178,7 @@ model Case {
 
 **Classes and interfaces**: PascalCase (`CmsUser`, `ScopedClient`). No `I` prefix.
 
-**Constants**: SCREAMING_SNAKE_CASE (`STUB_USERS`, `NOT_IMPLEMENTED`).
+**Constants**: SCREAMING_SNAKE_CASE (`HOLDING_PAGE`, `NOT_IMPLEMENTED`, `SIMULATOR_USERS`).
 
 **Files and directories**: kebab-case (`prisma-client.ts`, `role-assignment-service/`).
 
