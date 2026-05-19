@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { submit } from "../../../../libs/developer-application/service.js";
-import type { CmsSession } from "../../../../middleware/stub-oidc.js";
+import type { CmsSession } from "../../../../middleware/session-user.js";
 
 const en = {
   title: "Check your answers",

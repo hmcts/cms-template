@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { updateDraft } from "../../../../libs/developer-application/service.js";
 import { experienceSchema, zodErrorsToFieldErrors } from "../../../../libs/developer-application/validation.js";
-import type { CmsSession } from "../../../../middleware/stub-oidc.js";
+import type { CmsSession } from "../../../../middleware/session-user.js";
 
 const en = {
   title: "Candidate's experience",

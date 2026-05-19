@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { listSubmittedBy } from "../../libs/developer-application/service.js";
-import type { CmsSession } from "../../middleware/stub-oidc.js";
+import type { CmsSession } from "../../middleware/session-user.js";
 
 const en = {
   title: "Your candidates",
@@ -25,7 +25,7 @@ export const GET = async (req: Request, res: Response) => {
 async function fetchCases(session: CmsSession) {
   // TODO(ticket 9/10): rebuild against the new schema via `withCase()` / `req.db`.
   if (!session.user) return [];
-  const rows = await listSubmittedBy(session.user.id);
+  const rows = await listSubmittedBy(session.user.sub);
   return rows.map((row) => ({
     caseRef: row.caseRef ?? row.id,
     state: row.state,

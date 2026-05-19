@@ -2,7 +2,7 @@ import type { Express, NextFunction, Request, RequestHandler, Response } from "e
 import { type ScopedClient, withCase } from "../libs/prisma-client/db-client.js";
 import { type PrismaClient, prisma } from "../libs/prisma-client/prisma.js";
 import { resolveRolesForCase } from "../libs/role-assignment-service/role-resolver.js";
-import type { CmsSession } from "./stub-oidc.js";
+import type { CmsSession } from "./session-user.js";
 
 declare module "express-serve-static-core" {
   interface Request {
@@ -24,7 +24,7 @@ export function configurePrismaClient(app: Express): void {
 
 /**
  * Wraps the request in `withCase()`. Must run after authentication so that
- * `req.session.user?.id` is set, and after a route that exposes `caseId` on
+ * `req.session.user?.sub` is set, and after a route that exposes `caseId` on
  * `req.params`.
  *
  * Not mounted in app.ts yet — there are no routes consuming `req.db`
@@ -35,7 +35,7 @@ export function prismaClient(): RequestHandler {
     const caseIdParam = req.params.caseId;
     const caseId = Array.isArray(caseIdParam) ? caseIdParam[0] : caseIdParam;
     const session = req.session as CmsSession;
-    const userId = session.user?.id;
+    const userId = session.user?.sub;
 
     if (!caseId || !userId) {
       return next();

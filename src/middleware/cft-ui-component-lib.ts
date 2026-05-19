@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 import { buildFooterModel, buildHeaderModel } from "@hmcts-cft/cft-ui-component-lib";
 import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
-import type { CmsSession } from "./stub-oidc.js";
 
 /**
  * Wire up everything that `@hmcts-cft/cft-ui-component-lib` needs:
@@ -29,13 +28,12 @@ export function configureCftUiComponentLib(app: Express): void {
   }
 
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const session = req.session as CmsSession;
     const xuiBaseUrl: string = app.get("nunjucksEnv")?.getGlobal("xuiBaseUri") || "https://manage-case.aat.platform.hmcts.net";
-    const roles = session.user?.role ? [session.user.role] : [];
+    const roles = req.user?.idamRoles ?? [];
 
     res.locals.xuiHeaderModel = buildHeaderModel({
       xuiBaseUrl,
-      user: { roles, displayName: session.user?.name }
+      user: { roles, displayName: req.user?.name }
     });
     res.locals.xuiFooterModel = buildFooterModel();
 

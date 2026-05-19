@@ -9,7 +9,8 @@ import express from "express";
 import { configureCftUiComponentLib } from "./middleware/cft-ui-component-lib.js";
 import { configurePrismaClient } from "./middleware/prisma-client.js";
 import { configureRedis } from "./middleware/redis.js";
-import { stubOidc } from "./middleware/stub-oidc.js";
+import { setUser } from "./middleware/set-user.js";
+import { validateExpectedSub } from "./middleware/validate-expected-sub.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -70,7 +71,8 @@ export async function createApp(): Promise<Express> {
     }
   });
 
-  app.use(stubOidc());
+  app.use(setUser());
+  app.use(validateExpectedSub());
   configureCftUiComponentLib(app);
 
   app.use(await createSimpleRouter({ path: path.join(__dirname, "pages") }));

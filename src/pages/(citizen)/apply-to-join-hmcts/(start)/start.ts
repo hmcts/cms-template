@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { createDraft } from "../../../../libs/developer-application/service.js";
-import type { CmsSession } from "../../../../middleware/stub-oidc.js";
+import type { CmsSession } from "../../../../middleware/session-user.js";
 
 const en = {
   title: "Apply to join HMCTS as a developer",
@@ -34,7 +34,7 @@ export const POST = async (req: Request, res: Response) => {
   const session = req.session as CmsSession;
   const draft = (session.developerApplication ??= {});
   if (!draft.applicationId) {
-    const { id, caseRef } = await createDraft(session.user?.id);
+    const { id, caseRef } = await createDraft(session.user?.sub);
     draft.applicationId = id;
     draft.caseRef = caseRef ?? undefined;
   }
