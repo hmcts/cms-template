@@ -7,6 +7,7 @@ import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
 import { configureCftUiComponentLib } from "./middleware/cft-ui-component-lib.js";
+import { setupOidcClient } from "./middleware/oidc.js";
 import { configurePrismaClient } from "./middleware/prisma-client.js";
 import { configureRedis } from "./middleware/redis.js";
 import { setUser } from "./middleware/set-user.js";
@@ -32,6 +33,7 @@ export async function createApp(): Promise<Express> {
 
   await configureRedis(app, config);
   configurePrismaClient(app);
+  await setupOidcClient();
   app.use(
     healthcheck({
       checks: {

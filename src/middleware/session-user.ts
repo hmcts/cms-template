@@ -24,6 +24,10 @@ export interface CmsUser {
 export interface CmsSession extends Session {
   user?: CmsUser;
   returnTo?: string;
+  // OIDC handshake state — written by /auth/login, consumed (and cleared)
+  // by /oauth2/callback.
+  oidcCodeVerifier?: string;
+  oidcNonce?: string;
   // Deprecated: draft application data lives in Postgres under the ticket-1 schema.
   // Retained so existing scaffold pages compile until tickets 6/9 rework the journeys.
   developerApplication?: {

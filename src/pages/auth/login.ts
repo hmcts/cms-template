@@ -1,52 +1,47 @@
 import type { Request, Response } from "express";
-import type { CmsSession, CmsUser, UserType } from "../../middleware/session-user.js";
-import { findStubUserByEmail, findStubUserBySub, STUB_USERS } from "./stub-users.js";
+import * as client from "openid-client";
+import { getOidcClient, oidcRedirectUri, oidcScope } from "../../middleware/oidc.js";
+import type { CmsSession } from "../../middleware/session-user.js";
 
-const HOLDING_PAGE: Record<UserType, string> = {
-  citizen: "/apply-to-join-hmcts/start",
-  solicitor: "/solicitor",
-  caseworker: "/caseworker"
-};
-
-const en = {
-  title: "Sign in",
-  intro: "This is a stub of the IDAM hosted sign-in. Pick an identity to continue.",
-  signInAs: "Sign in as"
-};
-
-const cy = {
-  title: "Mewngofnodi",
-  intro: "Stub o IDAM yw hwn. Dewiswch hunaniaeth i barhau.",
-  signInAs: "Mewngofnodi fel"
-};
-
-export const GET = (req: Request, res: Response) => {
-  const returnTo = stringParam(req.query.returnTo);
-  const expectedSub = stringParam(req.query.expected_sub);
-  const candidates = expectedSub ? [findStubUserBySub(expectedSub)].filter((u): u is CmsUser => u !== undefined) : STUB_USERS;
-
-  res.render("auth/login", {
-    en,
-    cy,
-    users: candidates,
-    returnTo: returnTo ?? "",
-    expectedSub: expectedSub ?? ""
-  });
-};
-
-export const POST = (req: Request, res: Response) => {
-  const email = stringParam(req.body?.email);
-  if (!email) return res.status(400).send("email required");
-
-  const user = findStubUserByEmail(email);
-  if (!user) return res.status(400).send("unknown stub user");
-
+/**
+ * Kick off the OIDC authorization-code flow with PKCE. Stores the
+ * `returnTo` plus PKCE/nonce state on the session, then redirects the
+ * browser to the IDAM authorize endpoint. The handshake completes at
+ * `/oauth2/callback`.
+ */
+export const GET = async (req: Request, res: Response) => {
   const session = req.session as CmsSession;
-  session.user = user;
+  const oidc = getOidcClient();
 
-  const returnTo = stringParam(req.body?.returnTo);
-  const target = isSafeReturnTo(returnTo) ? returnTo : HOLDING_PAGE[user.userType];
-  res.redirect(302, target);
+  const returnTo = stringParam(req.query.returnTo);
+  if (returnTo && isSafeReturnTo(returnTo)) {
+    session.returnTo = returnTo;
+  }
+
+  const codeVerifier = client.randomPKCECodeVerifier();
+  const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
+  session.oidcCodeVerifier = codeVerifier;
+
+  const parameters: Record<string, string> = {
+    redirect_uri: oidcRedirectUri(),
+    scope: oidcScope(),
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256"
+  };
+
+  // IDAM simulator advertises PKCE; nonce is only required when it does not.
+  if (!oidc.serverMetadata().supportsPKCE()) {
+    const nonce = client.randomNonce();
+    session.oidcNonce = nonce;
+    parameters.nonce = nonce;
+  }
+
+  const authorizeUrl = client.buildAuthorizationUrl(oidc, parameters);
+
+  session.save((err) => {
+    if (err) return res.status(500).send("Failed to start authentication");
+    res.redirect(302, authorizeUrl.href);
+  });
 };
 
 export function isSafeReturnTo(value: string | undefined): value is string {

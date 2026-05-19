@@ -1,0 +1,72 @@
+import config from "config";
+import * as client from "openid-client";
+
+const SIMULATOR_USERS = [
+  { email: "citizen@dev.local", forename: "Alex", surname: "Citizen", password: "password", roles: [{ code: "citizen" }] },
+  { email: "recruiter@dev.local", forename: "Riley", surname: "Recruiter", password: "password", roles: [{ code: "caseworker-cms-solicitor" }] },
+  { email: "hr@dev.local", forename: "Harper", surname: "Reviewer", password: "password", roles: [{ code: "caseworker-cms" }] }
+];
+
+let clientConfig: client.Configuration | undefined;
+
+/**
+ * Initialise the OIDC client against the configured IDAM issuer
+ * (`config.idam.issuer`). Called once at app boot from `createApp()`.
+ * When the issuer points at the local IDAM simulator, seed the three
+ * stub identities via /testing-support/accounts so the login flow has
+ * users to authenticate.
+ */
+export async function setupOidcClient(): Promise<client.Configuration> {
+  if (clientConfig) return clientConfig;
+
+  const issuer = new URL(config.get<string>("idam.issuer"));
+  const clientId = config.get<string>("idam.clientId");
+  const clientSecret = config.get<string>("idam.clientSecret");
+
+  // The simulator runs over plain http on localhost; openid-client refuses
+  // non-https discovery by default.
+  const isLocalSimulator = issuer.protocol === "http:" && issuer.hostname === "localhost";
+  const discoveryOptions = isLocalSimulator ? { execute: [client.allowInsecureRequests] } : undefined;
+
+  clientConfig = await client.discovery(issuer, clientId, clientSecret, undefined, discoveryOptions);
+
+  if (isLocalSimulator) {
+    await seedSimulatorUsers(issuer);
+  }
+
+  return clientConfig;
+}
+
+export function getOidcClient(): client.Configuration {
+  if (!clientConfig) {
+    throw new Error("OIDC client not initialised — call setupOidcClient() first");
+  }
+  return clientConfig;
+}
+
+export function oidcRedirectUri(): string {
+  return config.get<string>("idam.redirectUri");
+}
+
+export function oidcScope(): string {
+  return config.get<string>("idam.scope");
+}
+
+async function seedSimulatorUsers(issuer: URL): Promise<void> {
+  // `issuer` is `http://localhost:5062/o`; trim the trailing `/o` for the
+  // testing-support endpoint.
+  const base = issuer.href.replace(/\/o\/?$/, "");
+  for (const user of SIMULATOR_USERS) {
+    try {
+      await fetch(`${base}/testing-support/accounts`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(user)
+      });
+    } catch {
+      // Simulator may not be reachable in unit-test contexts; the test
+      // double for openid-client also stubs discovery, so this never fires
+      // in normal CI. Swallow.
+    }
+  }
+}

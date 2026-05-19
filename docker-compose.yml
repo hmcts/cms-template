@@ -32,6 +32,30 @@ services:
     ports:
       - "6379:6379"
 
+  # --- Identity ---
+
+  idam-simulator:
+    image: hmctspublic.azurecr.io/hmcts/rse/rse-idam-simulator:latest
+    ports:
+      - "5062:5062"
+    environment:
+      SIMULATOR_JWT_ISSUER: http://localhost:5062/o
+      SIMULATOR_OPENID_BASE-URL: http://localhost:5062
+      SIMULATOR_OPENID_BASE-URL-OUTSIDE-NETWORK: http://localhost:5062
+      SERVER_PORT: 5062
+      # Stub identities — IDAM-style usernames and roles. The cms-template
+      # deriveUserType() maps `caseworker-cms-solicitor` → solicitor,
+      # `caseworker-cms` → caseworker, `citizen` → citizen.
+      SIMULATOR_OIDC_USERS_0_USERNAME: citizen@dev.local
+      SIMULATOR_OIDC_USERS_0_PASSWORD: password
+      SIMULATOR_OIDC_USERS_0_ROLES: citizen
+      SIMULATOR_OIDC_USERS_1_USERNAME: recruiter@dev.local
+      SIMULATOR_OIDC_USERS_1_PASSWORD: password
+      SIMULATOR_OIDC_USERS_1_ROLES: caseworker-cms-solicitor
+      SIMULATOR_OIDC_USERS_2_USERNAME: hr@dev.local
+      SIMULATOR_OIDC_USERS_2_PASSWORD: password
+      SIMULATOR_OIDC_USERS_2_ROLES: caseworker-cms
+
   # # --- CCD core ---
 
   # ccd-postgres:

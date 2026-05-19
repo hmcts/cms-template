@@ -24,11 +24,10 @@
   },
   "idam": {
     "issuer": "http://localhost:5062/o",
-    "webPublicUri": "https://idam-web-public.aat.platform.hmcts.net",
     "clientId": "cms-template",
     "clientSecret": "cms-template-idam-secret",
     "redirectUri": "http://localhost:3209/oauth2/callback",
-    "useStub": true
+    "scope": "openid profile roles"
   },
   "s2s": {
     "url": "http://localhost:4502",

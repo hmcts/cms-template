@@ -1,32 +1,47 @@
 import config from "config";
 import type { Request, Response } from "express";
-import type { CmsSession, UserType } from "../../middleware/session-user.js";
+import * as client from "openid-client";
+import { getOidcClient } from "../../middleware/oidc.js";
+import type { CmsSession } from "../../middleware/session-user.js";
 
-const STUB_END_SESSION_PATH = "/auth/stub-end-session";
-
-export const POST = (req: Request, res: Response) => {
+/**
+ * Single-step logout: destroy the local session and forward the browser
+ * to IDAM's `/o/endSession`. IDAM then redirects back to
+ * `/auth/logged-out`. Honours either GET (XUI's existing /auth/logout
+ * shape) or POST (our own sign-out buttons).
+ *
+ * When pointed at the local rse-idam-simulator the endSession endpoint
+ * is advertised in discovery but returns 404 — skip the chain and land
+ * the user on /auth/logged-out directly.
+ */
+const handler = (req: Request, res: Response) => {
   const session = req.session as CmsSession;
-  const userType = session.user?.userType;
-  const idToken = session.user?.idToken ?? "";
+  const idToken = session.user?.idToken;
 
-  session.user = undefined;
+  const callback = currentOrigin(req);
+  const target = simulatorMode() ? `${callback}/auth/logged-out` : buildEndSessionUrl(callback, idToken);
 
-  const useStub = config.get<boolean>("idam.useStub");
-  if (useStub) {
-    return res.redirect(302, STUB_END_SESSION_PATH);
-  }
-
-  res.redirect(302, productionLogoutUrl(userType, idToken));
+  session.destroy(() => {
+    res.redirect(302, target);
+  });
 };
 
-export function productionLogoutUrl(userType: UserType | undefined, idToken: string): string {
-  if (userType === "solicitor" || userType === "caseworker") {
-    return `${config.get<string>("xui.baseUri")}/auth/logout`;
-  }
-  const idamWebPublicUri = config.get<string>("idam.webPublicUri");
-  const params = new URLSearchParams({
-    id_token_hint: idToken,
-    post_logout_redirect_uri: "/auth/logged-out"
-  });
-  return `${idamWebPublicUri}/o/endSession?${params.toString()}`;
+export const GET = handler;
+export const POST = handler;
+
+function buildEndSessionUrl(callback: string, idToken: string | undefined): string {
+  const oidc = getOidcClient();
+  return client.buildEndSessionUrl(oidc, {
+    post_logout_redirect_uri: `${callback}/auth/logged-out`,
+    ...(idToken ? { id_token_hint: idToken } : {})
+  }).href;
+}
+
+function simulatorMode(): boolean {
+  const issuer = new URL(config.get<string>("idam.issuer"));
+  return issuer.protocol === "http:" && issuer.hostname === "localhost";
+}
+
+function currentOrigin(req: Request): string {
+  return `${req.protocol}://${req.get("host")}`;
 }

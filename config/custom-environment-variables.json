@@ -20,11 +20,10 @@
   },
   "idam": {
     "issuer": "OIDC_ISSUER",
-    "webPublicUri": "IDAM_WEB_PUBLIC_URI",
     "clientId": "OIDC_CLIENT_ID",
     "clientSecret": "OIDC_CLIENT_SECRET",
     "redirectUri": "OIDC_REDIRECT_URI",
-    "useStub": "IDAM_USE_STUB"
+    "scope": "OIDC_SCOPE"
   },
   "s2s": {
     "url": "S2S_URL",
