@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { updateDraft } from "../../../../libs/developer-application/service.js";
 import { experienceSchema, zodErrorsToFieldErrors } from "../../../../libs/developer-application/validation.js";
+import { requireRole } from "../../../../middleware/require-role.js";
 import type { CmsSession } from "../../../../middleware/session-user.js";
 
 const en = {
@@ -27,12 +28,12 @@ const cy = {
   motivationHint: "Rhwng 20 a 500 nod."
 };
 
-export const GET = async (req: Request, res: Response) => {
+const getHandler = async (req: Request, res: Response) => {
   const draft = ((req.session as CmsSession).developerApplication ??= {});
   res.render("citizen-experience", { en, cy, data: draft });
 };
 
-export const POST = async (req: Request, res: Response) => {
+const postHandler = async (req: Request, res: Response) => {
   const result = experienceSchema.safeParse(req.body);
   if (!result.success) {
     const errors = zodErrorsToFieldErrors(result.error);
@@ -48,3 +49,7 @@ export const POST = async (req: Request, res: Response) => {
 
   res.redirect("/apply-to-join-hmcts/check-answers");
 };
+
+const guards = [requireRole("citizen")];
+export const GET = [...guards, getHandler];
+export const POST = [...guards, postHandler];

@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "../helpers/login.js";
 
 test("@regression recruiter can submit on behalf of a candidate", async ({ page }) => {
-  await page.goto("/solicitor/apply-to-join-hmcts?signin=recruiter@dev.local");
+  await signIn(page, "recruiter@dev.local", "/solicitor/apply-to-join-hmcts");
   await expect(page.locator(".cms-xui-header")).toBeVisible();
   await page.getByRole("button", { name: /start application/i }).click();
 

@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { listForState } from "../../libs/developer-application/service.js";
+import { requireRole } from "../../middleware/require-role.js";
 
 const en = {
   title: "Applications awaiting review",
@@ -13,10 +14,12 @@ const cy = {
   empty: "Nid oes ceisiadau yn aros am adolygiad."
 };
 
-export const GET = async (_req: Request, res: Response) => {
+const handler = async (_req: Request, res: Response) => {
   const cases = await fetchCases();
   res.render("index", { en, cy, cases });
 };
+
+export const GET = [requireRole("caseworker"), handler];
 
 async function fetchCases() {
   // TODO(ticket 11): rebuild against the new schema via `withCase()` / `req.db`.

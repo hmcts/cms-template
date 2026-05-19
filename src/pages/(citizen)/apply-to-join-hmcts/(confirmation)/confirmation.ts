@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { requireRole } from "../../../../middleware/require-role.js";
 
 const en = {
   title: "Application submitted",
@@ -12,7 +13,9 @@ const cy = {
   caseRefLabel: "Eich cyfeirnod yw"
 };
 
-export const GET = async (req: Request, res: Response) => {
+const handler = async (req: Request, res: Response) => {
   const ref = typeof req.query.ref === "string" ? req.query.ref : "";
   res.render("citizen-confirmation", { en, cy, caseRef: ref });
 };
+
+export const GET = [requireRole("citizen"), handler];

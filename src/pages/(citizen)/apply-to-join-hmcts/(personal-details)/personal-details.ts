@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { updateDraft } from "../../../../libs/developer-application/service.js";
 import { personalDetailsSchema, zodErrorsToFieldErrors } from "../../../../libs/developer-application/validation.js";
+import { requireRole } from "../../../../middleware/require-role.js";
 import type { CmsSession } from "../../../../middleware/session-user.js";
 
 const en = {
@@ -23,12 +24,12 @@ const cy = {
   locationHint: "Y dref neu'r ddinas y byddech chi'n gweithio ohoni."
 };
 
-export const GET = async (req: Request, res: Response) => {
+const getHandler = async (req: Request, res: Response) => {
   const draft = ((req.session as CmsSession).developerApplication ??= {});
   res.render("citizen-personal-details", { en, cy, data: draft });
 };
 
-export const POST = async (req: Request, res: Response) => {
+const postHandler = async (req: Request, res: Response) => {
   const result = personalDetailsSchema.safeParse(req.body);
   if (!result.success) {
     const errors = zodErrorsToFieldErrors(result.error);
@@ -44,3 +45,7 @@ export const POST = async (req: Request, res: Response) => {
 
   res.redirect("/apply-to-join-hmcts/experience");
 };
+
+const guards = [requireRole("citizen")];
+export const GET = [...guards, getHandler];
+export const POST = [...guards, postHandler];

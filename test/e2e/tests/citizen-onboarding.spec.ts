@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "../helpers/login.js";
 
 test("@smoke citizen can complete the developer onboarding journey", async ({ page }) => {
-  await page.goto("/apply-to-join-hmcts?signin=citizen@dev.local");
+  await signIn(page, "citizen@dev.local", "/apply-to-join-hmcts");
   await expect(page.getByRole("heading", { name: /apply to join hmcts/i })).toBeVisible();
   await page.getByRole("button", { name: /start/i }).click();
 

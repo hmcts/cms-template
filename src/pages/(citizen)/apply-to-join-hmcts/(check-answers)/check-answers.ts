@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { submit } from "../../../../libs/developer-application/service.js";
+import { requireRole } from "../../../../middleware/require-role.js";
 import type { CmsSession } from "../../../../middleware/session-user.js";
 
 const en = {
@@ -16,13 +17,13 @@ const cy = {
   noDraft: "Ni allem ddod o hyd i gais ar y gweill. Dechreuwch eto."
 };
 
-export const GET = async (req: Request, res: Response) => {
+const getHandler = async (req: Request, res: Response) => {
   const session = req.session as CmsSession;
   const draft = (session.developerApplication ??= {});
   res.render("citizen-check-answers", { en, cy, data: draft });
 };
 
-export const POST = async (req: Request, res: Response) => {
+const postHandler = async (req: Request, res: Response) => {
   const session = req.session as CmsSession;
   const draft = (session.developerApplication ??= {});
   if (!draft.applicationId) {
@@ -33,3 +34,7 @@ export const POST = async (req: Request, res: Response) => {
   session.developerApplication = undefined;
   res.redirect(`/apply-to-join-hmcts/confirmation?ref=${encodeURIComponent(caseRef)}`);
 };
+
+const guards = [requireRole("citizen")];
+export const GET = [...guards, getHandler];
+export const POST = [...guards, postHandler];

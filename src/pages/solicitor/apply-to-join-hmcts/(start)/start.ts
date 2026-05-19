@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { createDraft } from "../../../../libs/developer-application/service.js";
+import { requireRole } from "../../../../middleware/require-role.js";
 import type { CmsSession } from "../../../../middleware/session-user.js";
 
 const en = {
@@ -14,11 +15,11 @@ const cy = {
   start: "Dechrau cais"
 };
 
-export const GET = async (_req: Request, res: Response) => {
+const getHandler = async (_req: Request, res: Response) => {
   res.render("solicitor-start", { en, cy });
 };
 
-export const POST = async (req: Request, res: Response) => {
+const postHandler = async (req: Request, res: Response) => {
   const session = req.session as CmsSession;
   const draft = (session.developerApplication ??= {});
   if (!draft.applicationId) {
@@ -28,3 +29,7 @@ export const POST = async (req: Request, res: Response) => {
   }
   res.redirect("/solicitor/apply-to-join-hmcts/personal-details");
 };
+
+const guards = [requireRole("solicitor")];
+export const GET = [...guards, getHandler];
+export const POST = [...guards, postHandler];
