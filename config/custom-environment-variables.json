@@ -32,6 +32,9 @@
     "microservice": "S2S_MICROSERVICE",
     "secret": "S2S_SECRET"
   },
+  "ras": {
+    "url": "RAS_URL"
+  },
   "xui": {
     "baseUri": "XUI_BASE_URI"
   }

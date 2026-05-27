@@ -57,9 +57,7 @@ describe("getS2sToken", () => {
     const expiringSoon = await makeJwt(10);
     const fresh = await makeJwt(3600);
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
-    fetchMock
-      .mockResolvedValueOnce({ ok: true, text: async () => expiringSoon })
-      .mockResolvedValueOnce({ ok: true, text: async () => fresh });
+    fetchMock.mockResolvedValueOnce({ ok: true, text: async () => expiringSoon }).mockResolvedValueOnce({ ok: true, text: async () => fresh });
 
     expect(await getS2sToken()).toBe(expiringSoon);
     expect(await getS2sToken()).toBe(fresh);

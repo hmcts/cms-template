@@ -1,0 +1,66 @@
+import config from "config";
+import { ccdRequest } from "./http.js";
+
+interface RasAssignment {
+  roleName: string;
+  status: string;
+  attributes?: { caseId?: string };
+}
+
+interface RasResponse {
+  roleAssignmentResponse: RasAssignment[];
+}
+
+/**
+ * Read the case-roles a user holds. Two overloads:
+ *
+ *   resolveRolesForCase(token, userId)
+ *     → returns ALL of the user's live CASE-type assignments, indexed
+ *       by caseId. Used at login to populate the session cache.
+ *
+ *   resolveRolesForCase(token, userId, caseId)
+ *     → returns the bracketed role names the user holds on that
+ *       specific case. Used after createCase / assignCaseRole to
+ *       refresh just one entry of the session cache.
+ *
+ * Returns bracket-wrapped strings (`[CREATOR]`, `[SPONSOR_1]`, …);
+ * the database treats them as opaque strings per ACCESS_CONTROL.md.
+ *
+ * `accessToken` is the IDAM bearer the request is made under. For
+ * login-time lookups (no caseId) this is the user's own token. For
+ * write-time refreshes it can be the system-user token.
+ */
+export async function resolveRolesForCase(accessToken: string, userId: string): Promise<Record<string, string[]>>;
+export async function resolveRolesForCase(accessToken: string, userId: string, caseId: string): Promise<string[]>;
+export async function resolveRolesForCase(accessToken: string, userId: string, caseId?: string): Promise<Record<string, string[]> | string[]> {
+  const rasUrl = config.get<string>("ras.url");
+
+  const body: Record<string, unknown> = {
+    actorId: [userId],
+    roleType: ["CASE"]
+  };
+  if (caseId) {
+    body.attributes = { caseId: [caseId] };
+  }
+
+  const resp = await ccdRequest<RasResponse>(`${rasUrl}/am/role-assignments/query`, {
+    method: "POST",
+    userAccessToken: accessToken,
+    body: JSON.stringify(body)
+  });
+
+  const assignments = (resp?.roleAssignmentResponse ?? []).filter((a) => a.status === "LIVE");
+
+  if (caseId) {
+    return assignments.filter((a) => a.attributes?.caseId === caseId).map((a) => a.roleName);
+  }
+
+  const byCase: Record<string, string[]> = {};
+  for (const a of assignments) {
+    const c = a.attributes?.caseId;
+    if (!c) continue;
+    if (!byCase[c]) byCase[c] = [];
+    byCase[c].push(a.roleName);
+  }
+  return byCase;
+}
