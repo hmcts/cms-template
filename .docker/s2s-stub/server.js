@@ -79,6 +79,17 @@ createServer(async (req, res) => {
       return;
     }
 
+    // ccd-user-profile-api stub. ccd-definition-store-api calls
+    // PUT /user-profile/users after every import to set workbasket
+    // defaults; cms-template doesn't use XUI's case list so we just
+    // return 200.
+    if (req.method === "PUT" && req.url === "/user-profile/users") {
+      await readJson(req).catch(() => ({}));
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("{}");
+      return;
+    }
+
     res.writeHead(404);
     res.end();
   } catch (err) {

@@ -29,7 +29,7 @@
     "CaseTypeID": "CMS",
     "ID": "sponsorEndorsement",
     "Name": "Sponsor endorsement",
-    "Description": "A sponsor records their supporting statement. The about-to-submit callback transitions to AwaitingReview when both statements are present.",
+    "Description": "Sponsor records their supporting statement (transitions to AwaitingReview when both received).",
     "PreConditionState(s)": "AwaitingSponsor",
     "PostConditionState": "*",
     "SecurityClassification": "PUBLIC",

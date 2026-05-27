@@ -87,6 +87,11 @@ services:
       SIMULATOR_OIDC_USERS_3_USERNAME: cms-template-system@hmcts.net
       SIMULATOR_OIDC_USERS_3_PASSWORD: changeme-local
       SIMULATOR_OIDC_USERS_3_ROLES: caseworker-cms,caseworker-ras-validation
+      # ccd-definition-store-api requires an IDAM user with `ccd-import` role
+      # for POST /import. Used by scripts/import-ccd-definition.sh.
+      SIMULATOR_OIDC_USERS_4_USERNAME: ccd-import@dev.local
+      SIMULATOR_OIDC_USERS_4_PASSWORD: password
+      SIMULATOR_OIDC_USERS_4_ROLES: ccd-import,caseworker
 
   # S2S stub — mirrors what rse-cft-lib provides in-process for cftlib
   # consumers. Accepts any microservice + any OTP, returns a JWT signed
@@ -167,6 +172,10 @@ services:
       IDAM_OIDC_URL: http://idam-simulator:5062
       IDAM_S2S_URL: http://service-auth-provider:4502
       S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp,am_role_assignment_service
+      # Point the definition-store at the s2s-stub which fakes
+      # PUT /user-profile/users on import (cms-template doesn't need
+      # XUI workbasket defaults).
+      USER_PROFILE_HOST: http://service-auth-provider:4502
       ELASTIC_SEARCH_ENABLED: "true"
       ELASTIC_SEARCH_HOST: elasticsearch
       ELASTIC_SEARCH_HOSTS: elasticsearch:9200
@@ -200,6 +209,9 @@ services:
       # so the data-store can report UP. Add CDAM back if document flows land.
       MANAGEMENT_HEALTH_CASE-DOCUMENT-AM-API_ENABLED: "false"
       CASE_DOCUMENT_AM_URL: http://service-auth-provider:4502
+      # Point at the s2s-stub which fakes PUT /user-profile/users (cms-template
+      # doesn't use XUI workbasket defaults).
+      USER_PROFILE_HOST: http://service-auth-provider:4502
 
   ccd-definition-importer:
     image: hmctspublic.azurecr.io/ccd/definition-importer:latest
