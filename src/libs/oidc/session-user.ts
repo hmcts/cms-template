@@ -25,7 +25,7 @@ export interface CmsSession extends Session {
   user?: CmsUser;
   returnTo?: string;
   // OIDC handshake state — written by /login, consumed (and cleared)
-  // by /oauth2/callback.
+  // by /oauth2-callback.
   oidcCodeVerifier?: string;
   oidcNonce?: string;
 }

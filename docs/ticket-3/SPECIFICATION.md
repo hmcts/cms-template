@@ -15,7 +15,7 @@ References: [`../PROJECT_SPECIFICATION.md`](../PROJECT_SPECIFICATION.md) § "Use
 The PoC pattern, as implemented by PCS:
 
 - **No XUI session reuse.** XUI does not publish a token-bearing cookie at the platform domain. Each decentralised frontend runs its own full OIDC client against IDAM.
-- **SSO is at the IDAM level.** When the user arrives from XUI with an IDAM browser session already established, the decentralised frontend's `/oauth2/callback` round-trip completes silently — IDAM remembers the user.
+- **SSO is at the IDAM level.** When the user arrives from XUI with an IDAM browser session already established, the decentralised frontend's `/oauth2-callback` round-trip completes silently — IDAM remembers the user.
 - **XUI hands off via deep-link** with `?expected_sub=<idamUserId>` appended. The decentralised frontend validates the param against its current session's `sub` and forces re-auth on mismatch (covers the multi-IDAM-account edge case).
 - **Logout chains.** A user signing out of the decentralised frontend redirects to IDAM `/o/endSession`, which clears the IDAM browser session and returns the user to a post-logout page.
 
@@ -81,7 +81,7 @@ These are the only stub identities — there is no hardcoded user table inside c
 
 ### 3. `/login` — kick off OIDC
 
-Single GET handler at `src/pages/(global)/(login)/login.ts`:
+Single GET handler at `src/pages/(shared)/(login)/login.ts`:
 
 1. Validate `returnTo` (must start with `/`, no `//`, no scheme). If valid, persist on `req.session.returnTo`.
 2. Generate `code_verifier` + `code_challenge` (S256). Persist verifier on `req.session.oidcCodeVerifier`.
@@ -91,9 +91,9 @@ Single GET handler at `src/pages/(global)/(login)/login.ts`:
 
 `isSafeReturnTo()` is exported and unit-tested.
 
-### 4. `/oauth2/callback` — exchange code
+### 4. `/oauth2-callback` — exchange code
 
-Single GET handler at `src/pages/oauth2/callback/index.ts`:
+Single GET handler at `src/pages/(shared)/(oauth2-callback)/oauth2-callback.ts`:
 
 1. Read `oidcCodeVerifier` + `oidcNonce` off the session. Missing verifier → 400.
 2. Call `client.authorizationCodeGrant(oidc, currentUrl, { pkceCodeVerifier, idTokenExpected: true })`.
@@ -107,7 +107,7 @@ Single GET handler at `src/pages/oauth2/callback/index.ts`:
 
 ### 5. `/logout` — destroy + chain
 
-`src/pages/(global)/(logout)/logout.ts` exports both GET and POST (XUI's tactical-logout pattern is GET; our own sign-out buttons POST).
+`src/pages/(shared)/(logout)/logout.ts` exports both GET and POST (XUI's tactical-logout pattern is GET; our own sign-out buttons POST).
 
 1. Read `idToken` from session (for `id_token_hint`).
 2. Destroy the session.
@@ -180,8 +180,7 @@ Specific mountings:
 
 | Module(s) | Guards |
 |---|---|
-| `auth/*`, `oauth2/callback/*` | none |
-| `/` (index), `(global)/*` | none |
+| `/` (index), `(shared)/*` (login/logout/logged-out/oauth2-callback/accessibility-statement/cookies) | none |
 | `caseworker/index.ts` | `requireRole("caseworker")` |
 | `caseworker/case/[caseRef]/*` | `requireRole("caseworker")`, `prismaClient()` |
 | `caseworker/review-application/*` | `requireRole("caseworker")` (caseRef lives in the query string; `requireCaseState` lands when ticket 12 reworks this route onto a `:caseRef` segment) |
@@ -214,7 +213,8 @@ All extend `_layouts/citizen.njk`, EN + CY. Templates use flat locale keys (`{{ 
     "issuer": "http://localhost:5062/o",
     "clientId": "cms-template",
     "clientSecret": "cms-template-idam-secret",
-    "redirectUri": "http://localhost:3209/oauth2/callback",
+    "redirectUri": "http://localhost:3209/oauth2-callback",  // simulator + IDAM accept this verbatim
+
     "scope": "openid profile roles"
   }
 }
@@ -273,6 +273,6 @@ The `signIn` helper fills the simulator's username/password form. The simulator 
 - A signed-in caseworker hitting `/cases/CMS-1/event/ext:reviewApplication?expected_sub=hr@dev.local` → `302 /caseworker/case/CMS-1/review-application`.
 - Same URL signed in as a different user → session cleared and bounced to login.
 - `GET /logout` → session destroyed + IDAM endSession URL (or `/logged-out` direct against the simulator).
-- `req.user` is set on every request after `setUser`; no production code reads `req.session.user` outside `set-user.ts` and `oauth2/callback/`.
+- `req.user` is set on every request after `setUser`; no production code reads `req.session.user` outside `set-user.ts` and the `/oauth2-callback` handler.
 - All unit tests pass without a database or network.
 - The integration and E2E suites pass against the docker stack (Postgres + Redis + rse-idam-simulator).

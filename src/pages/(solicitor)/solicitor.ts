@@ -12,7 +12,7 @@ const cy = {
 };
 
 const handler = (_req: Request, res: Response) => {
-  res.render("solicitor-case-list", { en, cy });
+  res.render("solicitor", { en, cy });
 };
 
 export const GET = [requireRole("solicitor"), handler];

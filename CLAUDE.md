@@ -69,11 +69,13 @@ cms-template/
 │   │           └── validate-expected-sub.ts # Identity-consistency check for XUI deep-links
 │   ├── pages/                  # File-system-routed Express handlers via @hmcts-cft/simple-router
 │   │   ├── _errors/            # forbidden / case-state-locked / unknown-event templates (underscore = template-only, not routed)
-│   │   ├── (global)/           # Cross-cutting routes: /login, /logout, /logged-out, /accessibility-statement, /cookies
-│   │   ├── oauth2/callback/    # OIDC authorization-code exchange
-│   │   ├── cases/[caseRef]/event/[eventId]/ # XUI inbound deep-link dispatcher
-│   │   ├── caseworker/         # Holding page — workbasket body lands in ticket 11
-│   │   ├── solicitor/          # Holding page — case list lands in ticket 10
+│   │   ├── (shared)/           # Cross-cutting routes shared by all user types:
+│   │   │   ├── (login)/, (logout)/, (logged-out)/    # /login, /logout, /logged-out
+│   │   │   ├── (oauth2-callback)/                    # /oauth2-callback — OIDC authorization-code exchange
+│   │   │   ├── (accessibility-statement)/, (cookies)/ # /accessibility-statement, /cookies
+│   │   │   └── cases/[caseRef]/event/[eventId]/      # XUI inbound deep-link dispatcher
+│   │   ├── (caseworker)/       # /caseworker — holding page; workbasket body lands in ticket 11
+│   │   ├── (solicitor)/        # /solicitor — holding page; case list lands in ticket 10
 │   │   └── (citizen)/apply-to-join-hmcts/(start)/ # Holding page — journey lands in ticket 6
 │   ├── assets/                 # SCSS + client TS, bundled by Vite into dist/assets/
 │   └── locales/                # en/cy translations
@@ -108,8 +110,8 @@ Claude must follow these instructions strictly when contributing code. Rules and
 OIDC authorization-code flow with PKCE against IDAM (the `rse-idam-simulator` locally, real IDAM in deployed environments). See `docs/ticket-3/SPECIFICATION.md` for the full design and the [Decentralised professional journeys PoC](https://tools.hmcts.net/confluence/spaces/RRFM/pages/1923744323/Decentralised+professional+journeys) for the XUI ↔ frontend contract this implements. The contract:
 
 - `src/libs/oidc/client.ts` runs `openid-client` discovery at boot against `config.idam.issuer`. When the issuer is `localhost` it also seeds the three stub identities (`citizen@dev.local`, `recruiter@dev.local`, `hr@dev.local`) via `/testing-support/accounts`.
-- `/login` redirects to IDAM's `/o/authorize` with PKCE. `/oauth2/callback/` exchanges the code, calls `/o/userinfo`, derives `userType` from IDAM roles via `deriveUserType()`, and persists a `CmsUser` on the session. `/logout` destroys the session and chains to `/o/endSession` (short-circuits to `/logged-out` against the simulator — its endSession returns 404 despite being in the discovery doc).
-- `req.user` is the single typed read site for identity. Handlers never reach into `req.session.user` outside `set-user.ts` and `oauth2/callback/`.
+- `/login` redirects to IDAM's `/o/authorize` with PKCE. `/oauth2-callback` exchanges the code, calls `/o/userinfo`, derives `userType` from IDAM roles via `deriveUserType()`, and persists a `CmsUser` on the session. `/logout` destroys the session and chains to `/o/endSession` (short-circuits to `/logged-out` against the simulator — its endSession returns 404 despite being in the discovery doc).
+- `req.user` is the single typed read site for identity. Handlers never reach into `req.session.user` outside `set-user.ts` and the `/oauth2-callback` handler.
 - **Page guards** mount via the simple-router array convention: `export const GET = [requireRole("caseworker"), prismaClient(), handler]`. `requireRole` redirects anonymous → `/login?returnTo=...` and 403s on type mismatch. `requireCaseState` reads the case via `req.db` (RLS-scoped) and 409s when state isn't allowed.
 - **XUI deep-link** at `/cases/[caseRef]/event/[eventId]` dispatches `ext:*` event ids to the right cms-template page. Inbound URLs may carry `?expected_sub=...`; `validateExpectedSub` (mounted globally) destroys the local session and forces re-auth on mismatch. `/login`, `/logout` and `/logged-out` are exempt from the check to avoid login loops.
 

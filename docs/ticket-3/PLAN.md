@@ -36,14 +36,14 @@ This plan was originally written to ship a stub IDAM picker. After the first pas
 | `cft-ui-component-lib.ts` | Modify | Switch from `session.user?.role` to `req.user?.idamRoles` / `req.user?.name`. |
 | `stub-oidc.ts` | Delete | Replaced by `set-user.ts`. |
 
-### Auth pages — `apps/dtsse/cms-template/src/pages/(global)/` and `oauth2/`
+### Auth pages — `apps/dtsse/cms-template/src/pages/(shared)/`
 
 | Path | Action | Summary |
 |---|---|---|
-| `(global)/(login)/login.ts` | Create | `GET` validates `returnTo`, generates PKCE `code_verifier`/`code_challenge`, persists state on session via `session.save(...)`, redirects to IDAM `/o/authorize`. Exports `isSafeReturnTo()` for unit testing. |
-| `(global)/(logout)/logout.ts` | Create | `GET` + `POST`. Destroys session, redirects to IDAM `/o/endSession?id_token_hint=...&post_logout_redirect_uri=.../logged-out`. Short-circuits to `/logged-out` against the simulator. |
-| `(global)/(logged-out)/logged-out.ts`, `.njk` | Create | Post-logout confirmation page with a button back to `/`. EN+CY. |
-| `oauth2/callback/index.ts` | Create | OIDC authorization-code exchange. Calls `client.authorizationCodeGrant` then `client.fetchUserInfo`. Derives `userType` via `deriveUserType()`. Persists `CmsUser` on session, clears PKCE state, redirects to `returnTo` or holding page. |
+| `(shared)/(login)/login.ts` | Create | `GET` validates `returnTo`, generates PKCE `code_verifier`/`code_challenge`, persists state on session via `session.save(...)`, redirects to IDAM `/o/authorize`. Exports `isSafeReturnTo()` for unit testing. |
+| `(shared)/(logout)/logout.ts` | Create | `GET` + `POST`. Destroys session, redirects to IDAM `/o/endSession?id_token_hint=...&post_logout_redirect_uri=.../logged-out`. Short-circuits to `/logged-out` against the simulator. |
+| `(shared)/(logged-out)/logged-out.ts`, `.njk` | Create | Post-logout confirmation page with a button back to `/`. EN+CY. |
+| `(shared)/(oauth2-callback)/oauth2-callback.ts` | Create | OIDC authorization-code exchange (`/oauth2-callback`). Calls `client.authorizationCodeGrant` then `client.fetchUserInfo`. Derives `userType` via `deriveUserType()`. Persists `CmsUser` on session, clears PKCE state, redirects to `returnTo` or holding page. |
 
 ### XUI inbound deep-link router
 
@@ -75,8 +75,8 @@ Each handler is `export const GET = [...guards, handler]`. After the cleanup com
 
 | Path | Guards |
 |---|---|
-| `caseworker/index.ts` | `requireRole("caseworker")` |
-| `solicitor/index.ts` | `requireRole("solicitor")` |
+| `(caseworker)/caseworker.ts` | `requireRole("caseworker")` |
+| `(solicitor)/solicitor.ts` | `requireRole("solicitor")` |
 | `(citizen)/apply-to-join-hmcts/(start)/start.ts` | `requireRole("citizen")` |
 
 ### App wiring
@@ -99,7 +99,7 @@ Each handler is `export const GET = [...guards, handler]`. After the cleanup com
 | Path | Action |
 |---|---|
 | `src/middleware/*.test.ts` | Colocated unit tests for each new middleware. |
-| `src/pages/(global)/(login)/login.test.ts` | Unit tests for `isSafeReturnTo`. |
+| `src/pages/(shared)/(login)/login.test.ts` | Unit tests for `isSafeReturnTo`. |
 | `src/pages/cases/[caseRef]/event/[eventId]/index.test.ts` | Unit tests for the XUI inbound dispatcher. |
 | `test/integration/require-case-state.test.ts` | Three cases against a real Postgres via `withCase`. |
 | `test/e2e/helpers/login.ts` | `signIn(page, email, returnTo?)` — fills the simulator's username/password form. |
@@ -116,7 +116,8 @@ Each handler is `export const GET = [...guards, handler]`. After the cleanup com
 6. **`c4aec11` Replace stub login with real OIDC against the IDAM simulator** — `oidc.ts` wires `openid-client@6.8.4` against `config.idam.issuer`. `/auth/login` becomes a PKCE-authorize redirect; `/oauth2/callback/index.ts` exchanges the code and fetches userinfo. Stub files (`stub-jwt`, `stub-users`, `stub-end-session`, the picker `login.njk`) and `idam.useStub` deleted. `docker-compose.yml` adds the `rse-idam-simulator` service. E2E `signIn` helper switched to fill the simulator's login form.
 7. **Trim to T1-T3 scope** — delete every page and lib that's owned by a later ticket: `caseworker/case/*`, `caseworker/review-application/`, `solicitor/case/*`, `solicitor/apply-to-join-hmcts/*`, the citizen sub-journey directories, `src/libs/developer-application/`, `src/libs/ccd-client/`, and the four skipped scaffold E2E specs. The three holding pages (`/caseworker`, `/solicitor`, `/apply-to-join-hmcts/start`) become minimal placeholders. `developerApplication?` is dropped from `CmsSession`. `src/libs/ccd-definition/` (T5 fixtures) is kept.
 8. **Promote auth middleware into libs** — move `setUser`, `requireRole`, `setupOidcClient`, `CmsUser`/`CmsSession`/`UserType` into `src/libs/oidc/` (guards under `libs/oidc/middleware/`). Move `validateExpectedSub` into `src/libs/xui-bridge/middleware/`. `src/middleware/` stays for true app-boot wiring only.
-9. **Routing cleanup** — drop the `/auth/` URL prefix: `auth/login.ts` → `(global)/(login)/login.ts` → `/login`, same for `/logout` and `/logged-out`. Rename `src/pages/errors/` → `_errors/` so simple-router treats it as templates-only (matching `_layouts/` and `_partials/`). `validateExpectedSub`'s prefix exemption becomes an explicit set: `{"/login","/logout","/logged-out"}`.
+9. **Routing cleanup** — drop the `/auth/` URL prefix: `auth/login.ts` → `(shared)/(login)/login.ts` → `/login`, same for `/logout` and `/logged-out`. Rename `src/pages/errors/` → `_errors/` so simple-router treats it as templates-only (matching `_layouts/` and `_partials/`). `validateExpectedSub`'s prefix exemption becomes an explicit set: `{"/login","/logout","/logged-out"}`.
+10. **Page-group restructure** — rename `(global)/` → `(shared)/` and move every cross-cutting page under it: `oauth2/callback/index.ts` → `(shared)/(oauth2-callback)/oauth2-callback.ts` (URL `/oauth2/callback` → `/oauth2-callback`, `idam.redirectUri` updated), `cases/` → `(shared)/cases/` (URL unchanged — path group is stripped). The two holding pages flip into the same `(name)/name.ts` convention: `caseworker/index.{ts,njk}` → `(caseworker)/caseworker.{ts,njk}`, `solicitor/index.ts` + `solicitor-case-list.njk` → `(solicitor)/solicitor.{ts,njk}`.
 
 ## Reusable existing patterns
 
@@ -150,7 +151,7 @@ GET /login
 GET /o/authorize
   → 302 http://localhost:5062/login?... (simulator's own login form)
 POST http://localhost:5062/login (username=hr@dev.local, password=password)
-  → 302 http://localhost:3209/oauth2/callback?code=...
-GET /oauth2/callback
+  → 302 http://localhost:3209/oauth2-callback?code=...
+GET /oauth2-callback
   → 302 /caseworker (session populated with real IDAM tokens)
 ```

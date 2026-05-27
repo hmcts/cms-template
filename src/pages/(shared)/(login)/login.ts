@@ -6,7 +6,7 @@ import { type CmsSession, getOidcClient, oidcRedirectUri, oidcScope } from "../.
  * Kick off the OIDC authorization-code flow with PKCE. Stores the
  * `returnTo` plus PKCE/nonce state on the session, then redirects the
  * browser to the IDAM authorize endpoint. The handshake completes at
- * `/oauth2/callback`.
+ * `/oauth2-callback`.
  */
 export const GET = async (req: Request, res: Response) => {
   const session = req.session as CmsSession;

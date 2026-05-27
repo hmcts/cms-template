@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { requireRole } from "../../../../../libs/oidc/index.js";
+import { requireRole } from "../../../../../../libs/oidc/index.js";
 
 const en = {
   title: "We don't recognise this action",
