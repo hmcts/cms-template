@@ -84,7 +84,8 @@ cms-template/
 │   └── e2e/                    # Playwright E2E tests + config
 ├── docs/
 │   ├── PROJECT_SPECIFICATION.md
-│   ├── DB_ACCESS.md
+│   ├── ACCESS_CONTROL.md       # Three-gate access-control model (user / case / field)
+│   ├── CASE_FIELD_ACCESS.md    # Gate 3 in depth — RLS policies + masking views
 │   └── ticket-N/               # Per-ticket SPECIFICATION + PLAN
 ├── docker-compose.yml          # Postgres + Redis + CCD + IDAM-simulator + S2S
 └── package.json
@@ -117,7 +118,7 @@ OIDC authorization-code flow with PKCE against IDAM (the `rse-idam-simulator` lo
 
 ## Database access control
 
-This service enforces visibility and mutation **in Postgres**, not in the ORM. The model is documented in detail at `docs/DB_ACCESS.md`. The contract:
+This service enforces visibility and mutation **in Postgres**, not in the ORM. The three-gate model (user type → case access → field access) is documented at `docs/ACCESS_CONTROL.md`; the Postgres-side detail (RLS policies, masking views, audit triggers) lives in `docs/CASE_FIELD_ACCESS.md`. The contract:
 
 - The runtime pool connects as the Postgres superuser. `withCase(user, caseId, fn)` opens a transaction, runs `SET LOCAL ROLE app_user`, and sets three session vars (`app.user_id`, `app.case_id`, `app.user_roles`). RLS policies and audit triggers then do the work.
 - **Per-request code** uses the scoped client via `req.db` (populated by the `prismaClient()` middleware). Never read or write case-scoped tables off the unscoped singleton.
@@ -159,7 +160,7 @@ Editing the schema → `yarn db:generate` regenerates the SQL → `psql -f prism
 
 **Comments**:
 - Explain *why*, not *what*
-- Reference docs (`docs/DB_ACCESS.md`, ticket SPECIFICATION/PLAN files) when the rationale lives there
+- Reference docs (`docs/ACCESS_CONTROL.md`, `docs/CASE_FIELD_ACCESS.md`, ticket SPECIFICATION/PLAN files) when the rationale lives there
 - Keep them minimal
 
 **Tests**:

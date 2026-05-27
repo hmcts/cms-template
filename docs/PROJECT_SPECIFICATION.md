@@ -98,7 +98,7 @@ e.g. [SPONSOR_1], [SPONSOR_2] all have R access to Case.Application.first_name A
 
 We do not store what users have what roles on a case, that lives in the Role Assignment Service. We should only ever store a user ID for audit purpose. We do store what roles have access to which rows and fields. 
 
-See `docs/DB_ACCESS.md`
+See `docs/ACCESS_CONTROL.md` for the three-gate model and `docs/CASE_FIELD_ACCESS.md` for the Postgres-level detail.
 
 # Case storage and synchronisation
 
@@ -108,7 +108,7 @@ Data should be persisted in the local database on every page submit so that user
 
 # Auditing
 
-See `docs/DB_ACCESS.md`
+See `docs/ACCESS_CONTROL.md` for the three-gate model and `docs/CASE_FIELD_ACCESS.md` for the Postgres-level detail.
 
 # User journey overview
 

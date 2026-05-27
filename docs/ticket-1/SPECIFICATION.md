@@ -2,7 +2,7 @@
 
 Lay the database foundation for everything else: the schema for cases and supporting tables, the SQL that enforces row- and column-level access, the audit trail, and the application-side wrapper that opens scoped transactions.
 
-References: [`../PROJECT_SPECIFICATION.md`](../PROJECT_SPECIFICATION.md), [`../DB_ACCESS.md`](../DB_ACCESS.md).
+References: [`../PROJECT_SPECIFICATION.md`](../PROJECT_SPECIFICATION.md), [`../CASE_FIELD_ACCESS.md`](../CASE_FIELD_ACCESS.md).
 
 ## Goal
 
@@ -18,7 +18,7 @@ No application journeys are wired in this ticket — only the substrate they wil
 
 ### 1. Prisma schema (`prisma/schema.prisma` and `prisma/schema/*.prisma`)
 
-Split the schema into one `.prisma` file per logical area under `prisma/schema/` (Prisma 7 multi-file mode), each holding the models below with the access-control annotations from `DB_ACCESS.md` § "Generating the boilerplate".
+Split the schema into one `.prisma` file per logical area under `prisma/schema/` (Prisma 7 multi-file mode), each holding the models below with the access-control annotations from `CASE_FIELD_ACCESS.md` § "Generating the boilerplate".
 
 Models to define:
 
@@ -29,14 +29,14 @@ Models to define:
   - Column grants: names readable to `CREATOR,SPONSOR_1,SPONSOR_2`; DOB and address readable to `CREATOR` only.
 - **`Address`** (`address`) — `@case-scoped`. Line1/Line2/Town/Postcode. All columns gated to `CREATOR:CRU`.
 - **`SolicitorDetails`** (`solicitor_details`) — `@case-scoped`. Firm name, SRA number, solicitor user id. `CREATOR:CRU` only.
-- **`SupportingStatement`** (`supporting_statement`) — `@case-scoped` with `@row-role` on `role`. Per-row visibility by sponsor as worked through in `DB_ACCESS.md` § 2.
+- **`SupportingStatement`** (`supporting_statement`) — `@case-scoped` with `@row-role` on `role`. Per-row visibility by sponsor as worked through in `CASE_FIELD_ACCESS.md` § 2.
 - **`Review`** (`review`) — `@case-scoped`. `outcome` (`APPROVED`|`REJECTED`), `outcomeReason`, `decidedAt`, `decidedByUserId`. Caseworker-only writes — enforced by user-role middleware (Ticket 3), not RLS.
 - **`CcdCaseView`** (`ccd_case_view`) — `@case-scoped`. Mirror of fields kept in sync with CCD: `firstName`, `lastName`, `state`, `ccdRef`. Not a Postgres view — a real table that the CCD-sync code writes to.
 
 Non-case-scoped tables (no `@case-scoped`):
 
-- **`ColumnRoleAccess`** (`column_role_access`) — declared as data, populated by the generator. Schema as in `DB_ACCESS.md` § 3.
-- **`CaseEvent`** (`case_event`) — audit log. Schema as in `DB_ACCESS.md` § Audit. RLS on `case_event` enabled with `case_id = app_case()` for SELECT, `WITH CHECK (true)` for INSERT (the trigger needs to insert from any session).
+- **`ColumnRoleAccess`** (`column_role_access`) — declared as data, populated by the generator. Schema as in `CASE_FIELD_ACCESS.md` § 3.
+- **`CaseEvent`** (`case_event`) — audit log. Schema as in `CASE_FIELD_ACCESS.md` § Audit. RLS on `case_event` enabled with `case_id = app_case()` for SELECT, `WITH CHECK (true)` for INSERT (the trigger needs to insert from any session).
 
 Enums:
 
@@ -76,7 +76,7 @@ libs/prisma-db-access-generator/
     emit.test.ts            # snapshot tests for each emitter
 ```
 
-Annotations to implement (exact syntax per `DB_ACCESS.md` § "Annotations"):
+Annotations to implement (exact syntax per `CASE_FIELD_ACCESS.md` § "Annotations"):
 
 | Annotation | Where | Effect |
 |---|---|---|
@@ -103,8 +103,8 @@ CI: a `lint` step (or pre-commit hook in a later ticket) runs `prisma generate` 
 Hand-written, non-generated. Holds the things that exist once per database, not per table:
 
 - `CREATE ROLE app_user NOBYPASSRLS LOGIN PASSWORD …` and `CREATE ROLE app_admin BYPASSRLS LOGIN PASSWORD …` (idempotent via `DO $$ BEGIN … EXCEPTION WHEN duplicate_object THEN NULL; END $$;`).
-- Helper functions: `app_case()`, `app_roles()`, `app_bypass()`, `app_user()`, `role_can_column()` — definitions per `DB_ACCESS.md` § Concepts.
-- Audit function `audit_case_scoped_table()` — per `DB_ACCESS.md` § Audit.
+- Helper functions: `app_case()`, `app_roles()`, `app_bypass()`, `app_user()`, `role_can_column()` — definitions per `CASE_FIELD_ACCESS.md` § Concepts.
+- Audit function `audit_case_scoped_table()` — per `CASE_FIELD_ACCESS.md` § Audit.
 - `GRANT USAGE ON SCHEMA public TO app_user, app_admin;` plus default grants so the application role can SELECT/INSERT/UPDATE/DELETE on tables created later.
 - `case_event` table creation + index (the generator does not own this table since it is referenced by the audit function and so must exist first).
 
@@ -112,7 +112,7 @@ Bootstrap is applied once per environment, before any generated SQL. Local dev: 
 
 ### 4. Scoped Prisma client (`src/main/services/case-scope.ts`)
 
-Replaces the current `prisma.ts` pattern with a `withCase`/`withBypass` wrapper as per `DB_ACCESS.md` § "ORM-agnostic application layer".
+Replaces the current `prisma.ts` pattern with a `withCase`/`withBypass` wrapper as per `CASE_FIELD_ACCESS.md` § "ORM-agnostic application layer".
 
 API:
 
@@ -140,7 +140,7 @@ Express middleware that:
 2. Calls `resolveRolesForCase(req.user.id, caseId)` (stub — returns `[]` for now; Role Assignment Service integration lands in Ticket 3/4) and merges the result onto `req.user.roles`.
 3. Opens a `withCase` transaction and attaches the scoped client to `req.db` for the rest of the request, awaiting `res` finish before committing.
 
-`req.db` (not `res.locals.db`): `res.locals` is for view-rendering data, request-scoped server state belongs on `req`. Add an `express-serve-static-core` module augmentation declaring `Request.db?: ScopedClient`, as in `DB_ACCESS.md` § "Optional request middleware". Routes that need the scoped client read `req.db`; routes that don't (login pages, healthcheck) don't have it.
+`req.db` (not `res.locals.db`): `res.locals` is for view-rendering data, request-scoped server state belongs on `req`. Add an `express-serve-static-core` module augmentation declaring `Request.db?: ScopedClient`, as in `CASE_FIELD_ACCESS.md` § "Optional request middleware". Routes that need the scoped client read `req.db`; routes that don't (login pages, healthcheck) don't have it.
 
 `resolveRolesForCase` is a placeholder this ticket — interface signature only, returns empty array. Later tickets fill it in.
 
@@ -162,7 +162,7 @@ A first-run engineer does `yarn deps:up && yarn db:bootstrap && yarn db:migrate:
 ### 7. Tests
 
 - **Generator unit tests** (`libs/prisma-db-access-generator/test/emit.test.ts`) — snapshot tests against the three fixture schemas. Catch drift in emitted SQL.
-- **Integration tests** (`test/db-access.integration.test.ts` under `cms-template/`) — Vitest, hits a local Postgres seeded by `bootstrap.sql` + generated SQL. Covers the verification checklist from `DB_ACCESS.md` § "Verification checklist", items 1–7 and 10. Items 8 (admin bypass) and 9 (ORM swap) are nice-to-have but not required.
+- **Integration tests** (`test/db-access.integration.test.ts` under `cms-template/`) — Vitest, hits a local Postgres seeded by `bootstrap.sql` + generated SQL. Covers the verification checklist from `CASE_FIELD_ACCESS.md` § "Verification checklist", items 1–7 and 10. Items 8 (admin bypass) and 9 (ORM swap) are nice-to-have but not required.
 
 ## Out of scope
 
@@ -177,6 +177,6 @@ A first-run engineer does `yarn deps:up && yarn db:bootstrap && yarn db:migrate:
 
 - `yarn db:bootstrap && yarn db:migrate:dev` on a clean Postgres produces all tables, policies, triggers, views, the column-grant seed, and the audit table.
 - Re-running either command is a no-op (no errors, no schema drift).
-- The verification checklist in `DB_ACCESS.md` passes for items 1–7 via the integration test suite.
-- `withCase(...)` from a Vitest harness with three different role lists returns three different visible row sets on a seeded `supporting_statement` table (the worked example in `DB_ACCESS.md` § 2 reproduced as a test).
+- The verification checklist in `CASE_FIELD_ACCESS.md` passes for items 1–7 via the integration test suite.
+- `withCase(...)` from a Vitest harness with three different role lists returns three different visible row sets on a seeded `supporting_statement` table (the worked example in `CASE_FIELD_ACCESS.md` § 2 reproduced as a test).
 - A `CONTRIBUTOR` reading `case_data_v` sees `dateOfBirth` as `null`; updating it raises and the surrounding transaction rolls back including the audit row.

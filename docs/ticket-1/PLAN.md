@@ -13,7 +13,7 @@ This plan implements the substrate: bootstrap SQL, custom Prisma generator (`@hm
 - **Single `DATABASE_URL`, role switch in-transaction.** Pool connects as superuser `hmcts`. `withCase` opens a transaction and runs `SET LOCAL ROLE app_user` before the `set_config` calls — RLS applies for the duration of the transaction; the role reverts on `COMMIT`/`ROLLBACK`. `withBypass` skips the `SET ROLE` (superuser already bypasses RLS).
 - **`CaseEvent` and `ColumnRoleAccess` are normal Prisma models.** `prisma migrate dev` creates them. The audit trigger function references `case_event` by name (resolved at call time, not creation time), so it can be defined in `bootstrap.sql` before the tables exist.
 - **No change to `CmsUser`.** The audit only needs a user ID. `withCase` takes an anonymous `{ id: string; roles: string[] }` constructed by the case-scope middleware from `req.session.user.id` plus the result of `resolveRolesForCase(userId, caseId)`. `session.ts`, `stub-user.ts`, and `header-model.ts` are not touched in this ticket — they're concerned with page rendering, which is Ticket 3's territory.
-- **Masking views**: generator emits `<table>_v` views for any model with `@access` annotations. The Prisma client maps each `@case-scoped` model to the **base table** (not the view) in ticket 1. Column masking is accessible via raw SQL against the view; integrating Prisma's `view` keyword for typed masked reads is deferred. This is a scope reduction vs the DB_ACCESS worked example; called out as a gap in the README so a later ticket revisits it.
+- **Masking views**: generator emits `<table>_v` views for any model with `@access` annotations. The Prisma client maps each `@case-scoped` model to the **base table** (not the view) in ticket 1. Column masking is accessible via raw SQL against the view; integrating Prisma's `view` keyword for typed masked reads is deferred. This is a scope reduction vs the CASE_FIELD_ACCESS worked example; called out as a gap in the README so a later ticket revisits it.
 - **One commit per concern (5 commits)**: generator lib, bootstrap.sql, schema replacement + first migration, scoped client + middleware, integration tests. Each independently reviewable.
 
 ## Files to create / modify
@@ -36,7 +36,7 @@ Cloned from `libs/cft-ui-component-lib/` layout (ESM build via `tsc`).
 | `src/emit-column-seed.ts` | `DELETE FROM column_role_access WHERE table_name='<table>'; INSERT INTO column_role_access VALUES …` for every `(table, column, role, R\|U)` tuple. |
 | `src/emit-sql.ts` | Orchestrates emission across models. Wraps output in `BEGIN; … COMMIT;`. Stable iteration order (DMMF source order). LF endings. Trailing newline. |
 | `test/fixtures/basic.prisma` | One `@case-scoped` model with `case_id` and no `@access`/`@row-role`. |
-| `test/fixtures/row-role.prisma` | Reproduces DB_ACCESS § 2 `SupportingStatement`. |
+| `test/fixtures/row-role.prisma` | Reproduces CASE_FIELD_ACCESS § 2 `SupportingStatement`. |
 | `test/fixtures/column-access.prisma` | `@case-scoped via=id` with multiple `@access` fields covering R-only, U-only, and combined. |
 | `test/emit.test.ts` | Snapshot tests: `getDMMF(schemaText)` from `@prisma/internals`, run `emitSql`, snapshot result. |
 | `test/__snapshots__/emit.test.ts.snap` | Committed snapshots — updated with `vitest -u` when intentional. |
@@ -77,7 +77,7 @@ Cloned from `libs/cft-ui-component-lib/` layout (ESM build via `tsc`).
 | `prisma.config.ts` | Modify | `schema: path.join(__dirname, "prisma", "schema")` (folder, not file). Drop `?sslmode=require` from the local fallback line. |
 | `vitest.config.ts` | Modify | `exclude: [..., "**/*.integration.test.ts"]`. |
 | `vitest.integration.config.ts` | Create | Includes only `**/*.integration.test.ts`. `globalSetup` probes Postgres with a `SELECT 1`; fails loudly if unavailable (no silent skip — acceptance criteria depend on these tests passing). |
-| `test/db-access.integration.test.ts` | Create | Six cases mapping `DB_ACCESS.md` § "Verification checklist" items 1–7. Each test opens its own transaction with a chosen `app.user_id` / `app.case_id` / `app.user_roles`, asserts, rolls back. Uses both a `pg.Pool` as `hmcts` (setup/teardown) and a `pg.Pool` as `hmcts` with `SET ROLE app_user` per txn (assertions). |
+| `test/db-access.integration.test.ts` | Create | Six cases mapping `CASE_FIELD_ACCESS.md` § "Verification checklist" items 1–7. Each test opens its own transaction with a chosen `app.user_id` / `app.case_id` / `app.user_roles`, asserts, rolls back. Uses both a `pg.Pool` as `hmcts` (setup/teardown) and a `pg.Pool` as `hmcts` with `SET ROLE app_user` per txn (assertions). |
 | `README.md` | Modify | First-run section: `yarn deps:up && yarn db:bootstrap && yarn db:migrate:dev`. Note: column masking via the Prisma client is not yet wired — masked reads require `$queryRaw` against `<table>_v`. |
 
 ## Implementation steps (commit boundaries)
