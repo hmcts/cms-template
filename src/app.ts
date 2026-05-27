@@ -6,9 +6,9 @@ import { createSimpleRouter } from "@hmcts-cft/simple-router";
 import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
-import { setUser, setupOidcClient } from "./libs/oidc/index.js";
-import { configurePrismaClient } from "./libs/prisma-client/index.js";
-import { validateExpectedSub } from "./libs/xui-bridge/index.js";
+import { setUser, setupOidcClient } from "#oidc";
+import { configurePrismaClient } from "#prisma-client";
+import { validateExpectedSub } from "#xui-bridge";
 import { configureCftUiComponentLib } from "./middleware/cft-ui-component-lib.js";
 import { configureRedis } from "./middleware/redis.js";
 

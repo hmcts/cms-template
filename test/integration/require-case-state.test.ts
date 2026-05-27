@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { requireCaseState, withCase } from "../../src/libs/prisma-client/index.js";
+import { requireCaseState, withCase } from "#prisma-client";
 
 const DB_URL = process.env.DATABASE_URL ?? "postgresql://hmcts@localhost:5432/cms_template";
 const admin = new pg.Pool({ connectionString: DB_URL });

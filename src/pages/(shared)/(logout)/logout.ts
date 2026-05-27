@@ -1,7 +1,7 @@
 import config from "config";
 import type { Request, Response } from "express";
 import * as client from "openid-client";
-import { type CmsSession, getOidcClient } from "../../../libs/oidc/index.js";
+import { type CmsSession, getOidcClient } from "#oidc";
 
 /**
  * Single-step logout: destroy the local session and forward the browser

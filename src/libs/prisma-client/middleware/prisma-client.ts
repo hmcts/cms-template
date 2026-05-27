@@ -1,6 +1,6 @@
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
-import type { CmsSession } from "../../oidc/index.js";
-import { resolveRolesForCase } from "../../role-assignment-service/role-resolver.js";
+import type { CmsSession } from "#oidc";
+import { resolveRolesForCase } from "#role-assignment-service";
 import { type ScopedClient, withCase } from "../db-client.js";
 import { type PrismaClient, prisma } from "../prisma.js";
 

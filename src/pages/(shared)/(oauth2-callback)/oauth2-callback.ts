@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import * as client from "openid-client";
-import { type CmsSession, type CmsUser, deriveUserType, getOidcClient } from "../../../libs/oidc/index.js";
+import { type CmsSession, type CmsUser, deriveUserType, getOidcClient } from "#oidc";
 
 const HOLDING_PAGE = {
   citizen: "/apply-to-join-hmcts/start",

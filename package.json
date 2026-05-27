@@ -8,6 +8,12 @@
   "engines": {
     "node": ">=22.0.0"
   },
+  "imports": {
+    "#oidc": "./src/libs/oidc/index.ts",
+    "#prisma-client": "./src/libs/prisma-client/index.ts",
+    "#xui-bridge": "./src/libs/xui-bridge/index.ts",
+    "#role-assignment-service": "./src/libs/role-assignment-service/index.ts"
+  },
   "scripts": {
     "dev": "yarn deps:up && yarn tsx:watch",
     "tsx:watch": "tsx watch --exclude 'src/assets/**' --exclude '**/*.test.ts' --exclude 'src/pages/**/*.njk' src/server.ts",

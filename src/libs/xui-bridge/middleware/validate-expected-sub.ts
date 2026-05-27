@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type { CmsSession } from "../../oidc/session-user.js";
+import type { CmsSession } from "#oidc";
 
 const AUTH_FLOW_PATHS = new Set(["/login", "/logout", "/logged-out"]);
 
