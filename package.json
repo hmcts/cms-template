@@ -12,7 +12,6 @@
     "#oidc": "./src/libs/oidc/index.ts",
     "#prisma-client": "./src/libs/prisma-client/index.ts",
     "#xui-bridge": "./src/libs/xui-bridge/index.ts",
-    "#role-assignment-service": "./src/libs/role-assignment-service/index.ts",
     "#s2s": "./src/libs/s2s/index.ts",
     "#ccd-client": "./src/libs/ccd-client/index.ts"
   },

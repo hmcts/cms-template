@@ -157,7 +157,7 @@ Editing the schema → `yarn db:generate` regenerates the SQL → `psql -f prism
 - Interfaces and types at the bottom
 
 **Domain-driven folder structure**:
-- Group by feature (e.g. `prisma-client/`, `role-assignment-service/`, `xui-bridge/`)
+- Group by feature (e.g. `prisma-client/`, `ccd-client/`, `xui-bridge/`)
 - Do not group by type (e.g. `models/`, `controllers/`, `services/`)
 - Do not create generic folders (e.g. `utils/`, `helpers/`)
 - Workspace-shaped concerns live under `src/libs/<feature>/` with their own `package.json`. App-level wiring lives under `src/middleware/` or `src/services/`.
@@ -198,7 +198,7 @@ model Case {
 
 **Constants**: SCREAMING_SNAKE_CASE (`HOLDING_PAGE`, `NOT_IMPLEMENTED`, `SIMULATOR_USERS`).
 
-**Files and directories**: kebab-case (`prisma-client.ts`, `role-assignment-service/`).
+**Files and directories**: kebab-case (`prisma-client.ts`, `ccd-client/`).
 
 **Workspace libs**: scoped under `@hmcts-cft/` (`@hmcts-cft/prisma-db-access-generator`, `@hmcts-cft/cft-ui-component-lib`).
 
