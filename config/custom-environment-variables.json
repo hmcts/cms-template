@@ -23,7 +23,9 @@
     "clientId": "OIDC_CLIENT_ID",
     "clientSecret": "OIDC_CLIENT_SECRET",
     "redirectUri": "OIDC_REDIRECT_URI",
-    "scope": "OIDC_SCOPE"
+    "scope": "OIDC_SCOPE",
+    "systemUserSub": "IDAM_SYSTEM_USER_SUB",
+    "systemUserPassword": "IDAM_SYSTEM_USER_PASSWORD"
   },
   "s2s": {
     "url": "S2S_URL",

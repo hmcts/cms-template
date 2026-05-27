@@ -27,7 +27,9 @@
     "clientId": "cms-template",
     "clientSecret": "cms-template-idam-secret",
     "redirectUri": "http://localhost:3209/oauth2-callback",
-    "scope": "openid profile roles"
+    "scope": "openid profile roles",
+    "systemUserSub": "cms-template-system@hmcts.net",
+    "systemUserPassword": "changeme-local"
   },
   "s2s": {
     "url": "http://localhost:4502",
