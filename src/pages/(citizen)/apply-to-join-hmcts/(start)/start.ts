@@ -12,7 +12,7 @@ const cy = {
 };
 
 const handler = (_req: Request, res: Response) => {
-  res.render("citizen-start", { en, cy });
+  res.render("start", { en, cy });
 };
 
 export const GET = [requireRole("citizen"), handler];
