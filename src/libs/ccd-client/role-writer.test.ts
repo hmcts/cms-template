@@ -4,10 +4,17 @@ import { assignCaseRole } from "./role-writer.js";
 vi.mock("#s2s", () => ({ getS2sToken: vi.fn(async () => "s2s-token") }));
 vi.mock("#oidc", () => ({ getSystemUserToken: vi.fn(async () => "system-user-token") }));
 
-function mockRasResponse(status = 201): void {
-  (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-    ok: status < 300,
-    status,
+// First fetch is /userinfo (assignerId lookup); second is the RAS POST.
+function mockUserinfoThenRas(): void {
+  const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ uid: "11111111-1111-1111-1111-111111111111", email: "cms-template-system@hmcts.net" })
+  });
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    status: 201,
     statusText: "Created",
     headers: new Headers({ "content-type": "application/json" }),
     text: async () => "{}",
@@ -16,24 +23,30 @@ function mockRasResponse(status = 201): void {
 }
 
 describe("assignCaseRole", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal("fetch", vi.fn());
+    // Module state — drop any cachedSystemUserId so each test exercises the
+    // userinfo lookup.
+    vi.resetModules();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it("should POST a role-request to RAS with the expected payload", async () => {
-    mockRasResponse();
+    mockUserinfoThenRas();
+    const { assignCaseRole: fresh } = await import("./role-writer.js");
 
-    await assignCaseRole("sponsor-sub", "case-1", "[SPONSOR_1]");
+    await fresh("sponsor-sub", "case-1", "[SPONSOR_1]");
 
-    const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    const calls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0][0]).toMatch(/\/userinfo$/);
+    const [url, init] = calls[1];
     expect(url).toMatch(/\/am\/role-assignments$/);
     expect(init.method).toBe("POST");
     const body = JSON.parse(init.body);
 
-    expect(body.roleRequest.assignerId).toBe("cms-template-system@hmcts.net");
+    expect(body.roleRequest.assignerId).toBe("11111111-1111-1111-1111-111111111111");
     expect(body.roleRequest.process).toBe("cms-template");
     expect(body.roleRequest.replaceExisting).toBe(false);
     expect(typeof body.roleRequest.reference).toBe("string");
@@ -49,11 +62,12 @@ describe("assignCaseRole", () => {
   });
 
   it("should use the system-user token as the Authorization bearer", async () => {
-    mockRasResponse();
+    mockUserinfoThenRas();
+    const { assignCaseRole: fresh } = await import("./role-writer.js");
 
-    await assignCaseRole("a", "b", "[CREATOR]");
+    await fresh("a", "b", "[CREATOR]");
 
-    const headers = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers;
+    const headers = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[1][1].headers;
     expect(headers.Authorization).toBe("Bearer system-user-token");
     expect(headers.ServiceAuthorization).toBe("Bearer s2s-token");
   });

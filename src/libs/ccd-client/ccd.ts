@@ -28,6 +28,12 @@ interface CcdCaseResource {
   state?: string;
 }
 
+// CCD's V2 external API mime types (apps/ccd/ccd-data-store-api V2.java).
+const MIME_START_CASE_EVENT = "application/vnd.uk.gov.hmcts.ccd-data-store-api.start-case-trigger.v2+json;charset=UTF-8";
+const MIME_START_EVENT = "application/vnd.uk.gov.hmcts.ccd-data-store-api.start-event-trigger.v2+json;charset=UTF-8";
+const MIME_CREATE_CASE = "application/vnd.uk.gov.hmcts.ccd-data-store-api.create-case.v2+json;charset=UTF-8";
+const MIME_CREATE_EVENT = "application/vnd.uk.gov.hmcts.ccd-data-store-api.create-event.v2+json;charset=UTF-8";
+
 /**
  * Create the CCD proxy case. Two-phase per CCD's contract:
  *   1. GET event-trigger → returns an event token
@@ -44,13 +50,15 @@ export async function createCase(user: CmsUser, shellData: CcdCaseViewData): Pro
 
   const tokenResp = await ccdRequest<EventToken>(`${dataStoreUrl}/case-types/${caseTypeId}/event-triggers/createCase`, {
     method: "GET",
-    userAccessToken: user.accessToken
+    userAccessToken: user.accessToken,
+    accept: MIME_START_CASE_EVENT
   });
   if (!tokenResp) throw new Error("CCD event-trigger returned no body");
 
   const caseResp = await ccdRequest<CcdCaseResource>(`${dataStoreUrl}/case-types/${caseTypeId}/cases`, {
     method: "POST",
     userAccessToken: user.accessToken,
+    accept: MIME_CREATE_CASE,
     body: JSON.stringify({
       data: shellData,
       event: { id: "createCase", summary: "Application started", description: "Shell case created by cms-template" },
@@ -73,13 +81,15 @@ export async function submitEvent(user: CmsUser, ccdId: string, eventId: string,
 
   const tokenResp = await ccdRequest<EventToken>(`${dataStoreUrl}/cases/${ccdId}/event-triggers/${eventId}`, {
     method: "GET",
-    userAccessToken: user.accessToken
+    userAccessToken: user.accessToken,
+    accept: MIME_START_EVENT
   });
   if (!tokenResp) throw new Error(`CCD event-trigger ${eventId} returned no body`);
 
   await ccdRequest<CcdCaseResource>(`${dataStoreUrl}/cases/${ccdId}/events`, {
     method: "POST",
     userAccessToken: user.accessToken,
+    accept: MIME_CREATE_EVENT,
     body: JSON.stringify({
       data: dataDelta,
       event: { id: eventId, summary: summary ?? eventId, description: `${eventId} submitted by cms-template` },

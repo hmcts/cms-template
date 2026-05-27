@@ -31,16 +31,29 @@ export class CcdClientError extends Error {
 }
 
 /**
- * Perform a JSON request against CCD or RAS with the standard CCD
- * headers and a typed error on non-2xx. Returns the parsed JSON, or
- * undefined when the response body is empty (e.g. 204 from RAS
- * assignment creation).
+ * Perform a JSON request with the standard auth headers (IDAM bearer
+ * + S2S) and a typed error on non-2xx. Returns the parsed JSON, or
+ * undefined when the response body is empty.
+ *
+ * Callers pass an `accept` mime to opt into the CCD V2 experimental
+ * negotiation; RAS calls leave it as the default `application/json`.
  */
 export async function ccdRequest<T>(
   url: string,
-  init: RequestInit & { userAccessToken: string; extraHeaders?: Record<string, string> }
+  init: RequestInit & {
+    userAccessToken: string;
+    accept?: string;
+    contentType?: string;
+    extraHeaders?: Record<string, string>;
+  }
 ): Promise<T | undefined> {
-  const { userAccessToken, extraHeaders = {}, ...rest } = init;
+  const {
+    userAccessToken,
+    accept = "application/json",
+    contentType = "application/json",
+    extraHeaders = {},
+    ...rest
+  } = init;
   const auth = await buildAuthHeaders(userAccessToken);
 
   const response = await fetch(url, {
@@ -48,8 +61,8 @@ export async function ccdRequest<T>(
     headers: {
       ...auth,
       experimental: "true",
-      Accept: "application/vnd.uk.gov.hmcts.ccd-data-store-api.case-event-creation.v2+json",
-      "Content-Type": "application/json",
+      Accept: accept,
+      "Content-Type": contentType,
       ...extraHeaders
     }
   });
@@ -59,8 +72,8 @@ export async function ccdRequest<T>(
     throw new CcdClientError(response.status, response.statusText, body, `${init.method ?? "GET"} ${url} → ${response.status}`);
   }
 
-  const contentType = response.headers.get("content-type");
-  if (!contentType?.includes("application/json")) {
+  const responseContentType = response.headers.get("content-type");
+  if (!responseContentType?.includes("json")) {
     return undefined;
   }
   return (await response.json()) as T;

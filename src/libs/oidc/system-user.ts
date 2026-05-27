@@ -1,6 +1,5 @@
 import config from "config";
 import { decodeJwt } from "jose";
-import { getOidcClient } from "./client.js";
 
 interface CachedToken {
   token: string;
@@ -30,11 +29,12 @@ export async function getSystemUserToken(): Promise<string> {
     return cached.token;
   }
 
-  const oidc = getOidcClient();
-  const tokenEndpoint = oidc.serverMetadata().token_endpoint;
-  if (!tokenEndpoint) {
-    throw new Error("IDAM discovery doc missing token_endpoint");
-  }
+  // IDAM's OIDC token endpoint sits at `${issuer}/token`. Doing this from
+  // config rather than calling `getOidcClient().serverMetadata()` keeps
+  // this helper self-sufficient — callers (libs/ccd-client/role-writer.ts,
+  // integration tests) don't need to have run `setupOidcClient()` first.
+  const issuer = config.get<string>("idam.issuer");
+  const tokenEndpoint = `${issuer}/token`;
 
   const username = config.get<string>("idam.systemUserSub");
   const password = config.get<string>("idam.systemUserPassword");

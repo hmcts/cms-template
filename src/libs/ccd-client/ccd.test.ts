@@ -63,7 +63,7 @@ describe("createCase", () => {
     expect(headers.Authorization).toBe("Bearer user-bearer-token");
     expect(headers.ServiceAuthorization).toBe("Bearer s2s-token-abc");
     expect(headers.experimental).toBe("true");
-    expect(headers.Accept).toBe("application/vnd.uk.gov.hmcts.ccd-data-store-api.case-event-creation.v2+json");
+    expect(headers.Accept).toBe("application/vnd.uk.gov.hmcts.ccd-data-store-api.create-case.v2+json;charset=UTF-8");
   });
 
   it("should throw CcdClientError on non-2xx", async () => {

@@ -43,9 +43,14 @@ export async function resolveRolesForCase(accessToken: string, userId: string, c
     body.attributes = { caseId: [caseId] };
   }
 
+  // V1 query: consumes plain application/json, produces v1 SERVICE mime
+  // (apps/am/am-role-assignment-service QueryAssignmentController.java).
+  const acceptMime = "application/vnd.uk.gov.hmcts.role-assignment-service.post-assignment-query-request+json;charset=UTF-8;version=1.0";
   const resp = await ccdRequest<RasResponse>(`${rasUrl}/am/role-assignments/query`, {
     method: "POST",
     userAccessToken: accessToken,
+    accept: acceptMime,
+    contentType: "application/json",
     body: JSON.stringify(body)
   });
 
