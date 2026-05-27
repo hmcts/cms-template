@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import * as client from "openid-client";
+import { refreshAllCaseRoles } from "#ccd-client";
 import { type CmsSession, type CmsUser, deriveUserType, getOidcClient } from "#oidc";
 
 const HOLDING_PAGE = {
@@ -60,6 +61,14 @@ export const GET = async (req: Request, res: Response) => {
     session.returnTo = undefined;
     session.oidcCodeVerifier = undefined;
     session.oidcNonce = undefined;
+
+    // Populate the case-role cache from RAS once at login. Subsequent
+    // requests read from the session instead of hitting RAS per request.
+    try {
+      await refreshAllCaseRoles(req);
+    } catch (err) {
+      return res.status(500).send(`Failed to load case roles: ${(err as Error).message}`);
+    }
 
     session.save((err) => {
       if (err) return res.status(500).send("Failed to persist session");

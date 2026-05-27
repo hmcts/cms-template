@@ -28,4 +28,8 @@ export interface CmsSession extends Session {
   // by /oauth2-callback.
   oidcCodeVerifier?: string;
   oidcNonce?: string;
+  // Case-role cache, indexed by CCD case uuid. Populated at login by
+  // refreshAllCaseRoles() and after writes by refreshCaseRoles().
+  // Read by prismaClient() — no RAS call per request.
+  caseRoles?: Record<string, string[]>;
 }

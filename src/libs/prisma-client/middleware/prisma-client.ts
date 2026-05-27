@@ -1,6 +1,5 @@
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
 import type { CmsSession } from "#oidc";
-import { resolveRolesForCase } from "#role-assignment-service";
 import { type ScopedClient, withCase } from "../db-client.js";
 import { type PrismaClient, prisma } from "../prisma.js";
 
@@ -30,9 +29,13 @@ export function configurePrismaClient(app: Express): void {
  * `withCase`.
  *
  * Roles passed to the database are the union of the IDAM-derived user-type
- * role (uppercased, e.g. `CASEWORKER`) and the case roles returned by RAS
- * (bracket-wrapped, e.g. `[CREATOR]`). See `docs/ACCESS_CONTROL.md` for the
- * three-gate model.
+ * role (uppercased, e.g. `CASEWORKER`) and the case roles cached on the
+ * session (bracket-wrapped, e.g. `[CREATOR]`). The cache is populated by
+ * `refreshAllCaseRoles()` at login and `refreshCaseRoles(req, caseId)`
+ * after writes — see `libs/ccd-client/refresh-roles.ts`. This middleware
+ * does not call RAS per request.
+ *
+ * See `docs/ACCESS_CONTROL.md` for the three-gate model.
  */
 export function prismaClient(): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -51,7 +54,7 @@ export function prismaClient(): RequestHandler {
     }
 
     const userTypeRole = user.userType.toUpperCase();
-    const caseRoles = await resolveRolesForCase(user.sub, caseRow.id);
+    const caseRoles = session.caseRoles?.[caseRow.id] ?? [];
     const roles = [userTypeRole, ...caseRoles];
 
     try {

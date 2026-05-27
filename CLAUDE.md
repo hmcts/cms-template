@@ -56,14 +56,21 @@ cms-template/
 │   │   │       ├── prisma-client.ts    # configurePrismaClient + prismaClient() request handler
 │   │   │       └── require-case-state.ts # requireCaseState(...states) page guard (needs req.db)
 │   │   ├── prisma-db-access-generator/ # Custom Prisma generator (emits db-access.sql)
-│   │   ├── ccd-definition/     # JSON CCD case-type fixtures (consumed by ticket 5's client)
+│   │   ├── ccd-definition/     # JSON CCD case-type fixtures (consumed by ccd-client at import time)
+│   │   ├── ccd-client/         # CCD data-store + RAS read/write — sibling concerns share a lib
+│   │   │   ├── ccd.ts          # createCase, submitEvent (two-phase token+content per CCD's V2 API)
+│   │   │   ├── role-resolver.ts # resolveRolesForCase (overloaded: all-cases at login, one-case post-write)
+│   │   │   ├── role-writer.ts  # assignCaseRole (uses system-user IDAM token)
+│   │   │   ├── refresh-roles.ts # refreshAllCaseRoles / refreshCaseRoles — write to session.caseRoles
+│   │   │   └── http.ts         # buildAuthHeaders + ccdRequest + CcdClientError
+│   │   ├── s2s/                # service-auth-provider client — TOTP-signed lease, memoised
 │   │   ├── oidc/               # IDAM OIDC client + identity model + page guards
 │   │   │   ├── client.ts       # setupOidcClient() — openid-client discovery + simulator seed
+│   │   │   ├── system-user.ts  # getSystemUserToken() — IDAM password grant for system principal
 │   │   │   ├── session-user.ts # CmsUser / CmsSession / deriveUserType — identity shape
 │   │   │   └── middleware/
 │   │   │       ├── set-user.ts     # setUser() — copies session.user onto req.user
 │   │   │       └── require-role.ts # requireRole(...userTypes) page guard
-│   │   ├── role-assignment-service/    # resolveRolesForCase stub (RAS integration lands later)
 │   │   └── xui-bridge/         # XUI handoff contract
 │   │       ├── return-url.ts   # xuiCaseDetailsUrl() — build the XUI return URL after an event
 │   │       └── middleware/
@@ -124,7 +131,7 @@ This service enforces visibility and mutation **in Postgres**, not in the ORM. T
 - The runtime pool connects as the Postgres superuser. `withCase(user, caseId, fn)` opens a transaction, runs `SET LOCAL ROLE app_user`, and sets three session vars (`app.user_id`, `app.case_id`, `app.user_roles`). RLS policies and audit triggers then do the work.
 - **Per-request code** uses the scoped client via `req.db` (populated by the `prismaClient()` middleware). Never read or write case-scoped tables off the unscoped singleton.
 - **Non-request code** (healthcheck, cron, scripts) uses `app.locals.unscopedDb`. If touching RLS-protected tables, wrap in `withBypass(fn)` to make the intent explicit (the pool is already a bypass role today, but a tighter prod role is on the roadmap).
-- **Roles passed to `withCase`** are the union of (a) the user-type role derived from IDAM — `req.user.userType.toUpperCase()`, e.g. `CASEWORKER`/`SOLICITOR`/`CITIZEN` — and (b) the case roles from RAS, bracket-wrapped: `[CREATOR]`/`[SPONSOR_1]`/`[SPONSOR_2]`. The bracket convention lets policies distinguish "any caseworker" from "the creator of this specific case" while keeping the database role-only. Case roles are resolved per request by `resolveRolesForCase(userId, caseId)` in `src/libs/role-assignment-service/`.
+- **Roles passed to `withCase`** are the union of (a) the user-type role derived from IDAM — `req.user.userType.toUpperCase()`, e.g. `CASEWORKER`/`SOLICITOR`/`CITIZEN` — and (b) the case roles read from `session.caseRoles[caseId]`, bracket-wrapped: `[CREATOR]`/`[SPONSOR_1]`/`[SPONSOR_2]`. The bracket convention lets policies distinguish "any caseworker" from "the creator of this specific case" while keeping the database role-only. The case-role cache is populated by `refreshAllCaseRoles(req)` at login (from the `/oauth2-callback` handler) and `refreshCaseRoles(req, caseId)` after writes (after `createCase`, after granting the current user a new role). `prismaClient()` reads from the cache — no RAS call per request. Both helpers live in `src/libs/ccd-client/refresh-roles.ts`.
 
 ## Custom Prisma generator
 
