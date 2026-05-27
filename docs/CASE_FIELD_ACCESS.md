@@ -1,6 +1,8 @@
-# Database access control
+# Case + field access (gate 3)
 
-How case-scoped access control is enforced for this service. Two properties matter:
+How row-level and field-level access is enforced for this service — the third of the three gates documented in [`ACCESS_CONTROL.md`](ACCESS_CONTROL.md). Gates 1 (user type) and 2 (case access) run before this one; everything below assumes they have already passed.
+
+Two properties matter:
 
 - **Visibility** — given a user and a case, what rows and columns can they see?
 - **Mutation** — what can they write, and what does the audit trail look like?
@@ -8,6 +10,8 @@ How case-scoped access control is enforced for this service. Two properties matt
 Both are enforced **in Postgres**, not in the ORM. The application's job is small: open a transaction, set a few session variables, and run normal SQL. Prisma is a convenience layer on top; swapping it for Drizzle, Knex, or raw `pg` would not weaken the model.
 
 **Access control is role-only.** Policies never reference user identity. The application resolves the user's roles for the current case before opening the transaction, hands those roles to the database via a session variable, and the database trusts that list. User identity appears in the audit trail (so we know who did what) but plays no part in deciding *what* a request can see.
+
+**Role naming convention.** The role list contains two textual flavours: IDAM-derived user-type roles in `SCREAMING_SNAKE` (`CITIZEN`, `SOLICITOR`, `CASEWORKER`) and case roles wrapped in brackets (`[CREATOR]`, `[SPONSOR_1]`, `[DEFENDANT_1]`). The database doesn't know the difference — both are just strings the policies compare against. The bracket is a textual signal for humans reading SQL, the `column_role_access` seed, and audit logs. See [`ACCESS_CONTROL.md`](ACCESS_CONTROL.md) for how the two halves are produced.
 
 This document covers three scenarios in increasing depth:
 
@@ -202,7 +206,7 @@ The interesting pattern, and the one that motivates this doc. A case has multipl
 CREATE TABLE supporting_statement (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id    uuid NOT NULL REFERENCES case_data(id) ON DELETE CASCADE,
-  role       text NOT NULL,                       -- 'SPONSOR_1', 'SPONSOR_2', …
+  role       text NOT NULL,                       -- '[SPONSOR_1]', '[SPONSOR_2]', …
   content    text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -256,34 +260,34 @@ INSERT INTO case_data (id, reference, state, first_name, last_name, date_of_birt
   ('11111111-1111-1111-1111-111111111111', 'CASE-A', 'Draft', 'Pat', 'Morgan', '1980-01-15');
 
 INSERT INTO supporting_statement (id, case_id, role, content) VALUES
-  ('ssssssss-ssss-ssss-ssss-ssssssssss01', '11111111-1111-1111-1111-111111111111', 'SPONSOR_1', 'First sponsor: I have known Pat for ten years…'),
-  ('ssssssss-ssss-ssss-ssss-ssssssssss02', '11111111-1111-1111-1111-111111111111', 'SPONSOR_2', 'Second sponsor: I worked with Pat at…');
+  ('ssssssss-ssss-ssss-ssss-ssssssssss01', '11111111-1111-1111-1111-111111111111', '[SPONSOR_1]', 'First sponsor: I have known Pat for ten years…'),
+  ('ssssssss-ssss-ssss-ssss-ssssssssss02', '11111111-1111-1111-1111-111111111111', '[SPONSOR_2]', 'Second sponsor: I worked with Pat at…');
 
 \c - app_user
 
--- Alice's request: the app has determined she holds SPONSOR_1 on this case.
+-- Alice's request: the app has determined she holds [SPONSOR_1] on this case.
 BEGIN;
   SELECT set_config('app.user_id',    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', 'SPONSOR_1',                            true);
+  SELECT set_config('app.user_roles', '[SPONSOR_1]',                            true);
 
   SELECT role, left(content, 30) AS content FROM supporting_statement;
-  --   role     |           content
-  -- -----------+-------------------------------
-  --  SPONSOR_1 | First sponsor: I have known…
+  --   role      |           content
+  -- ------------+-------------------------------
+  --  [SPONSOR_1] | First sponsor: I have known…
   -- (1 row)
 COMMIT;
 
--- Bob's request: the app has determined he holds SPONSOR_2 on this case.
+-- Bob's request: the app has determined he holds [SPONSOR_2] on this case.
 BEGIN;
   SELECT set_config('app.user_id',    'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', 'SPONSOR_2',                            true);
+  SELECT set_config('app.user_roles', '[SPONSOR_2]',                            true);
 
   SELECT role, left(content, 30) AS content FROM supporting_statement;
-  --   role     |           content
-  -- -----------+-------------------------------
-  --  SPONSOR_2 | Second sponsor: I worked with…
+  --   role      |           content
+  -- ------------+-------------------------------
+  --  [SPONSOR_2] | Second sponsor: I worked with…
   -- (1 row)
 COMMIT;
 
@@ -291,13 +295,13 @@ COMMIT;
 BEGIN;
   SELECT set_config('app.user_id',    'cccccccc-cccc-cccc-cccc-cccccccccccc', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', 'SPONSOR_1,SPONSOR_2',                  true);
+  SELECT set_config('app.user_roles', '[SPONSOR_1],[SPONSOR_2]',                  true);
 
   SELECT role FROM supporting_statement;
   --   role
-  -- -----------
-  --  SPONSOR_1
-  --  SPONSOR_2
+  -- ------------
+  --  [SPONSOR_1]
+  --  [SPONSOR_2]
   -- (2 rows)
 COMMIT;
 ```
@@ -310,7 +314,7 @@ When you join `case_data → supporting_statement`, the policy on the child tabl
 BEGIN;
   SELECT set_config('app.user_id',    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', 'SPONSOR_1',                            true);
+  SELECT set_config('app.user_roles', '[SPONSOR_1]',                            true);
 
   SELECT cd.reference, ss.role, left(ss.content, 30) AS content
   FROM case_data cd
@@ -319,7 +323,7 @@ BEGIN;
 
   --  reference |   role    |           content
   -- -----------+-----------+-------------------------------
-  --  CASE-A    | SPONSOR_1 | First sponsor: I have known…
+  --  CASE-A    | [SPONSOR_1] | First sponsor: I have known…
   -- (1 row)
 COMMIT;
 ```
@@ -377,26 +381,26 @@ export const GET = async (req: Request, res: Response) => {
 };
 ```
 
-Alice's response (`roles = ['SPONSOR_1']`):
+Alice's response (`roles = ['[SPONSOR_1]']`):
 
 ```json
 {
   "id": "...",
   "reference": "CASE-A",
   "supportingStatements": [
-    { "id": "...", "role": "SPONSOR_1", "content": "First sponsor: I have known…" }
+    { "id": "...", "role": "[SPONSOR_1]", "content": "First sponsor: I have known…" }
   ]
 }
 ```
 
-Bob's response (`roles = ['SPONSOR_2']`):
+Bob's response (`roles = ['[SPONSOR_2]']`):
 
 ```json
 {
   "id": "...",
   "reference": "CASE-A",
   "supportingStatements": [
-    { "id": "...", "role": "SPONSOR_2", "content": "Second sponsor: I worked with…" }
+    { "id": "...", "role": "[SPONSOR_2]", "content": "Second sponsor: I worked with…" }
   ]
 }
 ```
@@ -408,19 +412,19 @@ Same call, same client, same database — different visible data driven by the r
 ```ts
 await withCase(req.user, req.params.caseId, roles, (db) =>
   db.supportingStatement.create({
-    data: { caseId: req.params.caseId, role: "SPONSOR_1", content: "…" }
+    data: { caseId: req.params.caseId, role: "[SPONSOR_1]", content: "…" }
   })
 );
 ```
 
-If `'SPONSOR_1'` isn't in `roles`, the INSERT policy denies the row, Prisma raises an error, and nothing is written. The audit row is *not* created because the INSERT never happened.
+If `'[SPONSOR_1]'` isn't in `roles`, the INSERT policy denies the row, Prisma raises an error, and nothing is written. The audit row is *not* created because the INSERT never happened.
 
 ## 3. Column-level access — `case_data.date_of_birth`
 
 The next layer in. Suppose `case_data` has `first_name`, `last_name`, `date_of_birth`. We want:
 
-- Both `CREATOR` and `CONTRIBUTOR` can see `first_name` and `last_name`.
-- Only `CREATOR` can see `date_of_birth`.
+- Both `[CREATOR]` and `[CONTRIBUTOR]` can see `first_name` and `last_name`.
+- Only `[CREATOR]` can see `date_of_birth`.
 
 Postgres RLS is row-level only. Column-level access is implemented by **declaring the grants as data, then routing all reads through a view that masks columns with `CASE WHEN`.** Writes are routed back to the table through an `INSTEAD OF` trigger that re-validates each column.
 
@@ -437,18 +441,18 @@ CREATE TABLE column_role_access (
 
 INSERT INTO column_role_access VALUES
   -- both roles read names
-  ('case_data', 'first_name',    'CREATOR',     'R'),
-  ('case_data', 'first_name',    'CONTRIBUTOR', 'R'),
-  ('case_data', 'last_name',     'CREATOR',     'R'),
-  ('case_data', 'last_name',     'CONTRIBUTOR', 'R'),
-  -- only CREATOR sees DOB
-  ('case_data', 'date_of_birth', 'CREATOR',     'R'),
-  -- writes: CONTRIBUTOR can update names; CREATOR can update everything
-  ('case_data', 'first_name',    'CONTRIBUTOR', 'U'),
-  ('case_data', 'last_name',     'CONTRIBUTOR', 'U'),
-  ('case_data', 'first_name',    'CREATOR',     'U'),
-  ('case_data', 'last_name',     'CREATOR',     'U'),
-  ('case_data', 'date_of_birth', 'CREATOR',     'U');
+  ('case_data', 'first_name',    '[CREATOR]',     'R'),
+  ('case_data', 'first_name',    '[CONTRIBUTOR]', 'R'),
+  ('case_data', 'last_name',     '[CREATOR]',     'R'),
+  ('case_data', 'last_name',     '[CONTRIBUTOR]', 'R'),
+  -- only [CREATOR] sees DOB
+  ('case_data', 'date_of_birth', '[CREATOR]',     'R'),
+  -- writes: [CONTRIBUTOR] can update names; [CREATOR] can update everything
+  ('case_data', 'first_name',    '[CONTRIBUTOR]', 'U'),
+  ('case_data', 'last_name',     '[CONTRIBUTOR]', 'U'),
+  ('case_data', 'first_name',    '[CREATOR]',     'U'),
+  ('case_data', 'last_name',     '[CREATOR]',     'U'),
+  ('case_data', 'date_of_birth', '[CREATOR]',     'U');
 ```
 
 A single helper checks "is any role in `app.user_roles` granted this column for this CRUD?":
@@ -495,11 +499,11 @@ Demo:
 ```sql
 \c - app_user
 
--- Alice (CREATOR) — sees DOB
+-- Alice ([CREATOR]) — sees DOB
 BEGIN;
   SELECT set_config('app.user_id',    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', 'CREATOR',                              true);
+  SELECT set_config('app.user_roles', '[CREATOR]',                              true);
 
   SELECT first_name, last_name, date_of_birth FROM case_data_v;
   --  first_name | last_name | date_of_birth
@@ -507,11 +511,11 @@ BEGIN;
   --  Pat        | Morgan    | 1980-01-15
 COMMIT;
 
--- Bob (CONTRIBUTOR) — DOB is masked to NULL
+-- Bob ([CONTRIBUTOR]) — DOB is masked to NULL
 BEGIN;
   SELECT set_config('app.user_id',    'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', 'CONTRIBUTOR',                          true);
+  SELECT set_config('app.user_roles', '[CONTRIBUTOR]',                          true);
 
   SELECT first_name, last_name, date_of_birth FROM case_data_v;
   --  first_name | last_name | date_of_birth
@@ -646,7 +650,7 @@ const result = await withCase(req.user, caseId, roles, (db) =>
     include: { supportingStatements: true }
   })
 );
-// For a CONTRIBUTOR: result.dateOfBirth is null. The frontend hides the field.
+// For a [CONTRIBUTOR]: result.dateOfBirth is null. The frontend hides the field.
 ```
 
 Writes — translate trigger errors to HTTP:
@@ -671,7 +675,7 @@ export const PATCH = async (req: Request, res: Response) => {
 };
 ```
 
-A `CONTRIBUTOR` calling this PATCH gets a 403 — the trigger raises, Prisma surfaces it as a `PrismaClientKnownRequestError`, the handler translates.
+A `[CONTRIBUTOR]` calling this PATCH gets a 403 — the trigger raises, Prisma surfaces it as a `PrismaClientKnownRequestError`, the handler translates.
 
 ## Putting it all together — request flow
 
@@ -812,8 +816,8 @@ Keep an allow-list of call sites and a code review checklist.
 A spike to validate this approach should answer at least these:
 
 1. **Forged `case_id` is denied.** Set `app.case_id = caseB`, `app.user_roles = '<your real roles for caseA>'`; querying `case_data` returns zero rows.
-2. **Role-tagged child filtering works.** With `user_roles = 'SPONSOR_1'`, see only the SPONSOR_1 row; with `'SPONSOR_2'`, only the SPONSOR_2 row; with `'SPONSOR_1,SPONSOR_2'`, both.
-3. **Column masking works.** A request with `user_roles = 'CONTRIBUTOR'` reads `date_of_birth` as NULL.
+2. **Role-tagged child filtering works.** With `user_roles = '[SPONSOR_1]'`, see only the `[SPONSOR_1]` row; with `'[SPONSOR_2]'`, only the `[SPONSOR_2]` row; with `'[SPONSOR_1],[SPONSOR_2]'`, both.
+3. **Column masking works.** A request with `user_roles = '[CONTRIBUTOR]'` reads `date_of_birth` as NULL.
 4. **Column write rejection works.** Same request updating `date_of_birth` gets a trigger exception.
 5. **Audit row produced on every write.** Insert, update, delete; the three corresponding `case_event` rows exist with correct ops, JSONB snapshots, and the user's roles in `actor_roles`.
 6. **Atomicity.** Force the audit insert to fail; the underlying write rolls back.
@@ -847,11 +851,11 @@ model Case {
   state     String
   revision  BigInt   @default(0)
 
-  /// @access CREATOR:CRU,CONTRIBUTOR:CRU
+  /// @access [CREATOR]:CRU,[CONTRIBUTOR]:CRU
   firstName   String   @map("first_name")
-  /// @access CREATOR:CRU,CONTRIBUTOR:CRU
+  /// @access [CREATOR]:CRU,[CONTRIBUTOR]:CRU
   lastName    String   @map("last_name")
-  /// @access CREATOR:CRU
+  /// @access [CREATOR]:CRU
   dateOfBirth DateTime @map("date_of_birth") @db.Date
 
   supportingStatements SupportingStatement[]
@@ -926,11 +930,11 @@ For the seed, the same `@access` declarations also produce:
 ```sql
 DELETE FROM column_role_access WHERE table_name='case_data';
 INSERT INTO column_role_access VALUES
-  ('case_data','first_name','CREATOR','R'),     ('case_data','first_name','CREATOR','U'),
-  ('case_data','first_name','CONTRIBUTOR','R'), ('case_data','first_name','CONTRIBUTOR','U'),
-  ('case_data','last_name','CREATOR','R'),      ('case_data','last_name','CREATOR','U'),
-  ('case_data','last_name','CONTRIBUTOR','R'),  ('case_data','last_name','CONTRIBUTOR','U'),
-  ('case_data','date_of_birth','CREATOR','R'),  ('case_data','date_of_birth','CREATOR','U');
+  ('case_data','first_name','[CREATOR]','R'),     ('case_data','first_name','[CREATOR]','U'),
+  ('case_data','first_name','[CONTRIBUTOR]','R'), ('case_data','first_name','[CONTRIBUTOR]','U'),
+  ('case_data','last_name','[CREATOR]','R'),      ('case_data','last_name','[CREATOR]','U'),
+  ('case_data','last_name','[CONTRIBUTOR]','R'),  ('case_data','last_name','[CONTRIBUTOR]','U'),
+  ('case_data','date_of_birth','[CREATOR]','R'),  ('case_data','date_of_birth','[CREATOR]','U');
 ```
 
 `C` letters in the CRUD string only contribute to the table-level `table_role_access` seed (no per-row row to attach to yet); `R` and `U` letters both contribute to `column_role_access` and to the masking view / trigger. `D` letters are recorded on `table_role_access` if you want row-level delete to honour column-level grants.

@@ -24,19 +24,24 @@ export function configurePrismaClient(app: Express): void {
 
 /**
  * Wraps the request in `withCase()`. Must run after authentication so that
- * `req.user?.sub` is set, and after a route that exposes `caseRef` on
+ * `req.user` is set, and after a route that exposes `caseRef` on
  * `req.params`. The case reference is resolved to its uuid via an
  * unscoped lookup; downstream RLS still enforces every read/write inside
  * `withCase`.
+ *
+ * Roles passed to the database are the union of the IDAM-derived user-type
+ * role (uppercased, e.g. `CASEWORKER`) and the case roles returned by RAS
+ * (bracket-wrapped, e.g. `[CREATOR]`). See `docs/ACCESS_CONTROL.md` for the
+ * three-gate model.
  */
 export function prismaClient(): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     const caseRefParam = req.params.caseRef;
     const caseRef = Array.isArray(caseRefParam) ? caseRefParam[0] : caseRefParam;
     const session = req.session as CmsSession;
-    const userId = session.user?.sub;
+    const user = session.user;
 
-    if (!caseRef || !userId) {
+    if (!caseRef || !user) {
       return next();
     }
 
@@ -45,10 +50,12 @@ export function prismaClient(): RequestHandler {
       return next();
     }
 
-    const roles = await resolveRolesForCase(userId, caseRow.id);
+    const userTypeRole = user.userType.toUpperCase();
+    const caseRoles = await resolveRolesForCase(user.sub, caseRow.id);
+    const roles = [userTypeRole, ...caseRoles];
 
     try {
-      await withCase({ id: userId, roles }, caseRow.id, async (db) => {
+      await withCase({ id: user.sub, roles }, caseRow.id, async (db) => {
         req.db = db;
         await new Promise<void>((resolve, reject) => {
           res.once("finish", () => resolve());

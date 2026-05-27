@@ -123,7 +123,7 @@ This service enforces visibility and mutation **in Postgres**, not in the ORM. T
 - The runtime pool connects as the Postgres superuser. `withCase(user, caseId, fn)` opens a transaction, runs `SET LOCAL ROLE app_user`, and sets three session vars (`app.user_id`, `app.case_id`, `app.user_roles`). RLS policies and audit triggers then do the work.
 - **Per-request code** uses the scoped client via `req.db` (populated by the `prismaClient()` middleware). Never read or write case-scoped tables off the unscoped singleton.
 - **Non-request code** (healthcheck, cron, scripts) uses `app.locals.unscopedDb`. If touching RLS-protected tables, wrap in `withBypass(fn)` to make the intent explicit (the pool is already a bypass role today, but a tighter prod role is on the roadmap).
-- **Roles passed to `withCase`** are the union of user-level roles (`citizen`/`solicitor`/`caseworker-*`) and case-level roles (`CREATOR`/`SPONSOR_1`/`SPONSOR_2`). Resolved per request by `resolveRolesForCase(userId, caseId)` in `src/libs/role-assignment-service/`.
+- **Roles passed to `withCase`** are the union of (a) the user-type role derived from IDAM — `req.user.userType.toUpperCase()`, e.g. `CASEWORKER`/`SOLICITOR`/`CITIZEN` — and (b) the case roles from RAS, bracket-wrapped: `[CREATOR]`/`[SPONSOR_1]`/`[SPONSOR_2]`. The bracket convention lets policies distinguish "any caseworker" from "the creator of this specific case" while keeping the database role-only. Case roles are resolved per request by `resolveRolesForCase(userId, caseId)` in `src/libs/role-assignment-service/`.
 
 ## Custom Prisma generator
 
