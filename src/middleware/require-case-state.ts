@@ -20,7 +20,7 @@ export function requireCaseState(...states: CaseState[]): RequestHandler {
     if (!row) return res.status(404).end();
 
     if (!states.includes(row.state)) {
-      return res.status(409).render("errors/case-state-locked", {
+      return res.status(409).render("_errors/case-state-locked", {
         en: { ...lockedLocalsEn, currentState: row.state, requiredStates: states.join(", ") },
         cy: { ...lockedLocalsCy, currentState: row.state, requiredStates: states.join(", ") }
       });

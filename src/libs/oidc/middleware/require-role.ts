@@ -3,18 +3,18 @@ import type { UserType } from "../session-user.js";
 
 /**
  * Page-level guard. Mount as the first entry in a handler's middleware
- * array. Anonymous → redirect to /auth/login with the original URL as
- * returnTo. Authenticated but wrong type → 403 with errors/forbidden.njk.
+ * array. Anonymous → redirect to /login with the original URL as
+ * returnTo. Authenticated but wrong type → 403 with _errors/forbidden.njk.
  */
 export function requireRole(...allowed: UserType[]): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     if (!req.user) {
       const params = new URLSearchParams({ returnTo: req.originalUrl });
-      return res.redirect(302, `/auth/login?${params.toString()}`);
+      return res.redirect(302, `/login?${params.toString()}`);
     }
 
     if (!allowed.includes(req.user.userType)) {
-      return res.status(403).render("errors/forbidden", forbiddenLocals);
+      return res.status(403).render("_errors/forbidden", forbiddenLocals);
     }
 
     next();

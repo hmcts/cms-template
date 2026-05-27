@@ -42,7 +42,7 @@ describe("XUI inbound deep-link router", () => {
     handler(req, res, vi.fn());
 
     expect(res.status).toHaveBeenCalledWith(404);
-    expect(res.render).toHaveBeenCalledWith("errors/unknown-event", expect.objectContaining({ eventId: "ext:goesNowhere" }));
+    expect(res.render).toHaveBeenCalledWith("_errors/unknown-event", expect.objectContaining({ eventId: "ext:goesNowhere" }));
   });
 });
 

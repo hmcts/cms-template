@@ -44,7 +44,7 @@ export interface CmsUser {
 
 export interface CmsSession extends Session {
   user?: CmsUser;
-  returnTo?: string;            // populated by /auth/login, consumed by callback
+  returnTo?: string;            // populated by /login, consumed by callback
   oidcCodeVerifier?: string;    // PKCE handshake state
   oidcNonce?: string;
 }
@@ -79,9 +79,9 @@ hr@dev.local        /password   roles=[caseworker-cms]
 
 These are the only stub identities — there is no hardcoded user table inside cms-template.
 
-### 3. `/auth/login` — kick off OIDC
+### 3. `/login` — kick off OIDC
 
-Single GET handler at `src/pages/auth/login.ts`:
+Single GET handler at `src/pages/(global)/(login)/login.ts`:
 
 1. Validate `returnTo` (must start with `/`, no `//`, no scheme). If valid, persist on `req.session.returnTo`.
 2. Generate `code_verifier` + `code_challenge` (S256). Persist verifier on `req.session.oidcCodeVerifier`.
@@ -105,16 +105,16 @@ Single GET handler at `src/pages/oauth2/callback/index.ts`:
    - `solicitor` → `/solicitor`
    - `caseworker` → `/caseworker`
 
-### 5. `/auth/logout` — destroy + chain
+### 5. `/logout` — destroy + chain
 
-`src/pages/auth/logout.ts` exports both GET and POST (XUI's tactical-logout pattern is GET; our own sign-out buttons POST).
+`src/pages/(global)/(logout)/logout.ts` exports both GET and POST (XUI's tactical-logout pattern is GET; our own sign-out buttons POST).
 
 1. Read `idToken` from session (for `id_token_hint`).
 2. Destroy the session.
-3. Redirect to IDAM `/o/endSession` with `post_logout_redirect_uri=<origin>/auth/logged-out` and `id_token_hint`.
-4. **Simulator caveat**: rse-idam-simulator advertises `end_session_endpoint` in its discovery doc but the endpoint returns 404. When `config.idam.issuer` is localhost the handler short-circuits and redirects straight to `/auth/logged-out`. Real IDAM honours the chain.
+3. Redirect to IDAM `/o/endSession` with `post_logout_redirect_uri=<origin>/logged-out` and `id_token_hint`.
+4. **Simulator caveat**: rse-idam-simulator advertises `end_session_endpoint` in its discovery doc but the endpoint returns 404. When `config.idam.issuer` is localhost the handler short-circuits and redirects straight to `/logged-out`. Real IDAM honours the chain.
 
-`/auth/logged-out` is a single page with a button back to `/`. EN + CY copy.
+`/logged-out` is a single page with a button back to `/`. EN + CY copy.
 
 ### 6. `setUser` middleware (`src/libs/oidc/middleware/set-user.ts`)
 
@@ -124,10 +124,10 @@ Trivially copies `req.session.user` to `req.user`. Always calls `next()`. Module
 
 Mounted globally after `setUser()`. For any URL XUI might deep-link into:
 
-1. Skip the check on `/auth/*` paths — anonymous users hitting login with an `expected_sub` in the query would loop forever otherwise.
+1. Skip the check on `/login`, `/logout` and `/logged-out` — anonymous users hitting these with an `expected_sub` in the query would loop forever otherwise.
 2. If `req.query.expected_sub` is absent → `next()`.
 3. If `req.user?.sub === expected_sub` → `next()`.
-4. Else: destroy `req.session.user`, redirect to `/auth/login?returnTo=<originalUrl-with-expected_sub-stripped>&expected_sub=<expected_sub>`.
+4. Else: destroy `req.session.user`, redirect to `/login?returnTo=<originalUrl-with-expected_sub-stripped>&expected_sub=<expected_sub>`.
 
 ### 8. `requireRole` middleware (`src/libs/oidc/middleware/require-role.ts`)
 
@@ -136,8 +136,8 @@ export function requireRole(...allowed: UserType[]): RequestHandler;
 ```
 
 Behaviour:
-1. Anon (`req.user` undefined) → `302 /auth/login?returnTo=<originalUrl>`.
-2. Wrong type → `res.status(403).render("errors/forbidden")`.
+1. Anon (`req.user` undefined) → `302 /login?returnTo=<originalUrl>`.
+2. Wrong type → `res.status(403).render("_errors/forbidden")`.
 3. Otherwise `next()`.
 
 ### 9. `requireCaseState` middleware (`src/middleware/require-case-state.ts`)
@@ -150,7 +150,7 @@ Pre-condition: must run after `prismaClient()` (asserts `req.db` is set, else `n
 
 1. Reads `req.params.caseRef`. Resolves to a case via the scoped client.
 2. Case not found → 404.
-3. State not in allowed list → `res.status(409).render("errors/case-state-locked", { currentState, requiredStates })`.
+3. State not in allowed list → `res.status(409).render("_errors/case-state-locked", { currentState, requiredStates })`.
 4. Else `next()`.
 
 ### 10. `prismaClient()` middleware — param alignment
@@ -231,7 +231,7 @@ All extend `_layouts/citizen.njk`, EN + CY. Templates use flat locale keys (`{{ 
 **Unit** (colocated, `*.test.ts`):
 - `session-user.test.ts` — `deriveUserType` truth table
 - `set-user.test.ts` — copies session.user → req.user
-- `validate-expected-sub.test.ts` — no param / match / mismatch / `/auth/*` skip
+- `validate-expected-sub.test.ts` — no param / match / mismatch / `/login` & `/logout` & `/logged-out` skip
 - `require-role.test.ts` — anon redirect, wrong type 403, allowed pass-through
 - `require-case-state.test.ts` — no `req.db` errors, 404 / 409 / pass-through
 - `login.test.ts` — `isSafeReturnTo` validation rules
@@ -251,7 +251,7 @@ Prisma + openid-client mocked. No DB / network for unit tests.
 6. wrong-type → 403 forbidden page
 7. matching `expected_sub` → inbound router redirects through to the target page
 8. mismatching `expected_sub` → session cleared + bounced to login
-9. logout → `/auth/logged-out`
+9. logout → `/logged-out`
 
 The `signIn` helper fills the simulator's username/password form. The simulator returns the **email** as the OIDC `sub` claim (real IDAM uses a UUID); the helper test data uses email-as-sub.
 
@@ -266,13 +266,13 @@ The `signIn` helper fills the simulator's username/password form. The simulator 
 
 ## Acceptance
 
-- `GET /caseworker` unauthenticated → `302 /auth/login` → IDAM login form.
+- `GET /caseworker` unauthenticated → `302 /login` → IDAM login form.
 - `GET /` unauthenticated → `200`.
 - After IDAM authentication: `req.user` populated, `sub` from the id_token claim, `userType` derived from IDAM roles.
 - Signed-in citizen hitting `/caseworker` → `403` + forbidden page (not a redirect).
 - A signed-in caseworker hitting `/cases/CMS-1/event/ext:reviewApplication?expected_sub=hr@dev.local` → `302 /caseworker/case/CMS-1/review-application`.
 - Same URL signed in as a different user → session cleared and bounced to login.
-- `GET /auth/logout` → session destroyed + IDAM endSession URL (or `/auth/logged-out` direct against the simulator).
+- `GET /logout` → session destroyed + IDAM endSession URL (or `/logged-out` direct against the simulator).
 - `req.user` is set on every request after `setUser`; no production code reads `req.session.user` outside `set-user.ts` and `oauth2/callback/`.
 - All unit tests pass without a database or network.
 - The integration and E2E suites pass against the docker stack (Postgres + Redis + rse-idam-simulator).

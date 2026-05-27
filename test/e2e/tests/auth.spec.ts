@@ -59,13 +59,13 @@ test("@regression XUI handoff with matching expected_sub redirects through the i
 test("@regression XUI handoff with mismatching expected_sub clears session and bounces to login", async ({ page }) => {
   await signIn(page, "hr@dev.local");
   await page.goto(`/cases/CMS-1/event/ext:viewCase?expected_sub=${SUB_BY_EMAIL["recruiter@dev.local"]}`);
-  // Mismatch → session cleared → /auth/login → IDAM
+  // Mismatch → session cleared → /login → IDAM
   await expect(page).toHaveURL(/localhost:5062\/login\?/);
 });
 
-test("@regression logout chains to IDAM endSession and lands back on /auth/logged-out", async ({ page }) => {
+test("@regression logout chains to IDAM endSession and lands back on /logged-out", async ({ page }) => {
   await signIn(page, "hr@dev.local");
-  await page.goto("/auth/logout");
-  await expect(page).toHaveURL(/\/auth\/logged-out$/);
+  await page.goto("/logout");
+  await expect(page).toHaveURL(/\/logged-out$/);
   await expect(page.getByRole("heading", { name: /signed out/i })).toBeVisible();
 });

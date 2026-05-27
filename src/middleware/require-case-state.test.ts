@@ -37,7 +37,7 @@ describe("requireCaseState", () => {
 
     expect(res.status).toHaveBeenCalledWith(409);
     expect(res.render).toHaveBeenCalledWith(
-      "errors/case-state-locked",
+      "_errors/case-state-locked",
       expect.objectContaining({
         en: expect.objectContaining({ currentState: "AWAITING_SPONSOR", requiredStates: "DRAFT" }),
         cy: expect.objectContaining({ currentState: "AWAITING_SPONSOR" })

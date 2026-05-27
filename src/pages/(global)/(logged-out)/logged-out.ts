@@ -11,5 +11,5 @@ const cy = {
 };
 
 export const GET = (_req: Request, res: Response) => {
-  res.render("auth/logged-out", { en, cy });
+  res.render("logged-out", { en, cy });
 };

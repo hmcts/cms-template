@@ -13,8 +13,8 @@ describe("validateExpectedSub", () => {
     expect(next).toHaveBeenCalledOnce();
   });
 
-  it("should skip the check on /auth/* paths to avoid login loops", () => {
-    const req = { query: { expected_sub: "u-1" }, session: {}, originalUrl: "/auth/login?expected_sub=u-1", path: "/auth/login" } as unknown as Request;
+  it.each(["/login", "/logout", "/logged-out"])("should skip the check on the auth-flow path %s to avoid login loops", (path) => {
+    const req = { query: { expected_sub: "u-1" }, session: {}, originalUrl: `${path}?expected_sub=u-1`, path } as unknown as Request;
     const next = vi.fn() as unknown as NextFunction;
     const redirect = vi.fn();
     const res = { redirect } as unknown as Response;
@@ -60,7 +60,7 @@ describe("validateExpectedSub", () => {
     expect(req.session.user).toBeUndefined();
     expect(req.user).toBeUndefined();
     expect(next).not.toHaveBeenCalled();
-    expect(redirect).toHaveBeenCalledWith(302, expect.stringMatching(/^\/auth\/login\?/));
+    expect(redirect).toHaveBeenCalledWith(302, expect.stringMatching(/^\/login\?/));
     const target = redirect.mock.calls[0][1] as string;
     const params = new URLSearchParams(target.split("?")[1]);
     expect(params.get("returnTo")).toBe("/caseworker/case/x");

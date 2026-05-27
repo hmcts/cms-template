@@ -52,7 +52,7 @@ describe("requireCaseState against a real Postgres", () => {
     });
 
     expect(res.status).toHaveBeenCalledWith(409);
-    expect(res.render).toHaveBeenCalledWith("errors/case-state-locked", expect.any(Object));
+    expect(res.render).toHaveBeenCalledWith("_errors/case-state-locked", expect.any(Object));
     expect(next).not.toHaveBeenCalled();
   });
 

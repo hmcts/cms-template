@@ -24,7 +24,7 @@ const handler = (req: Request, res: Response) => {
     case "ext:viewCase":
       return res.redirect(302, `/${userType}/case/${caseRef}`);
     default:
-      return res.status(404).render("errors/unknown-event", { en, cy, eventId });
+      return res.status(404).render("_errors/unknown-event", { en, cy, eventId });
   }
 };
 

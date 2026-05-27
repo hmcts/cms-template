@@ -4,14 +4,14 @@ import type { CmsUser } from "../session-user.js";
 import { requireRole } from "./require-role.js";
 
 describe("requireRole", () => {
-  it("should redirect anonymous users to /auth/login with returnTo set", () => {
+  it("should redirect anonymous users to /login with returnTo set", () => {
     const req = { user: undefined, originalUrl: "/caseworker" } as unknown as Request;
     const res = makeRes();
     const next = vi.fn() as unknown as NextFunction;
 
     requireRole("caseworker")(req, res, next);
 
-    expect(res.redirect).toHaveBeenCalledWith(302, "/auth/login?returnTo=%2Fcaseworker");
+    expect(res.redirect).toHaveBeenCalledWith(302, "/login?returnTo=%2Fcaseworker");
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -23,7 +23,7 @@ describe("requireRole", () => {
     requireRole("caseworker")(req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(403);
-    expect(res.render).toHaveBeenCalledWith("errors/forbidden", expect.objectContaining({ en: expect.any(Object), cy: expect.any(Object) }));
+    expect(res.render).toHaveBeenCalledWith("_errors/forbidden", expect.objectContaining({ en: expect.any(Object), cy: expect.any(Object) }));
     expect(next).not.toHaveBeenCalled();
   });
 

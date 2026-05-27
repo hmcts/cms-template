@@ -1,6 +1,8 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { CmsSession } from "../../oidc/session-user.js";
 
+const AUTH_FLOW_PATHS = new Set(["/login", "/logout", "/logged-out"]);
+
 /**
  * Implements the "Identity Consistency" check from the Decentralised
  * professional journeys PoC. XUI deep-links to this service with an
@@ -14,9 +16,10 @@ import type { CmsSession } from "../../oidc/session-user.js";
  */
 export function validateExpectedSub(): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
-    // /auth/* drives the login flow itself; bouncing here would loop forever
-    // when expected_sub is present in the URL and the user is anonymous.
-    if (req.path.startsWith("/auth/")) {
+    // The login flow itself drives the redirect chain; bouncing here would
+    // loop forever when expected_sub is present in the URL and the user is
+    // anonymous.
+    if (AUTH_FLOW_PATHS.has(req.path)) {
       return next();
     }
 
@@ -36,7 +39,7 @@ export function validateExpectedSub(): RequestHandler {
 
     const returnTo = stripQueryParam(req.originalUrl, "expected_sub");
     const params = new URLSearchParams({ returnTo, expected_sub: expectedSub });
-    res.redirect(302, `/auth/login?${params.toString()}`);
+    res.redirect(302, `/login?${params.toString()}`);
   };
 }
 
