@@ -12,7 +12,8 @@
     "#oidc": "./src/libs/oidc/index.ts",
     "#prisma-client": "./src/libs/prisma-client/index.ts",
     "#xui-bridge": "./src/libs/xui-bridge/index.ts",
-    "#role-assignment-service": "./src/libs/role-assignment-service/index.ts"
+    "#role-assignment-service": "./src/libs/role-assignment-service/index.ts",
+    "#s2s": "./src/libs/s2s/index.ts"
   },
   "scripts": {
     "dev": "yarn deps:up && yarn tsx:watch",
@@ -61,6 +62,7 @@
     "openid-client": "6.8.4",
     "pg": "8.20.0",
     "redis": "5.12.1",
+    "totp-generator": "1.0.0",
     "zod": "3.23.8"
   },
   "devDependencies": {

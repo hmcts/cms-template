@@ -3224,6 +3224,7 @@ __metadata:
     redis: "npm:5.12.1"
     sass: "npm:1.99.0"
     supertest: "npm:7.2.2"
+    totp-generator: "npm:1.0.0"
     tsx: "npm:4.21.0"
     typescript: "npm:6.0.3"
     vite: "npm:8.0.12"
@@ -4500,6 +4501,13 @@ __metadata:
     ms: "npm:^2.1.1"
     semver: "npm:^7.5.4"
   checksum: 10c0/6ca7f1e54886ea3bde7146a5a22b53847c46e25453c7f7307a69818b9a6ad48c390b2e59d5690fcfd03c529b01960060cc4bb0c686991d6edae2285dfd30f4ba
+  languageName: node
+  linkType: hard
+
+"jssha@npm:^3.3.1":
+  version: 3.3.1
+  resolution: "jssha@npm:3.3.1"
+  checksum: 10c0/dccd89d1cb9ffdf27e34edfff6ca261a0b130554839ae1a9601e6c959d050daaac8095f02971ee0e13c624c886cad3e0e4fc52b056f53251a99094fde2a41188
   languageName: node
   linkType: hard
 
@@ -6006,6 +6014,15 @@ __metadata:
   version: 1.0.1
   resolution: "toidentifier@npm:1.0.1"
   checksum: 10c0/93937279934bd66cc3270016dd8d0afec14fb7c94a05c72dc57321f8bd1fa97e5bea6d1f7c89e728d077ca31ea125b78320a616a6c6cd0e6b9cb94cb864381c1
+  languageName: node
+  linkType: hard
+
+"totp-generator@npm:1.0.0":
+  version: 1.0.0
+  resolution: "totp-generator@npm:1.0.0"
+  dependencies:
+    jssha: "npm:^3.3.1"
+  checksum: 10c0/a766e9c66eb5460e33f0d7bd917be3e1bea3a7848c61b553b1b591edd51cc8250df06a3a2176074f4f87548f40f4be1c4456b9bcd97c0ca9a08871c0172b8f91
   languageName: node
   linkType: hard
 

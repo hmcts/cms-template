@@ -140,7 +140,7 @@ If you hit a solicitor page and you're not logged in you should be redirected to
 2. Create an index page
 3. Create the log in flow and redirect for each user type (to a holding page). Create middleware to set user on req, create middleware for requireRole to protect pages, create middleware requireCaseState to ensure user can only edit Application in DRAFT state
 4. Create a middleware that creates scoped Prisma client (by user role and case ID) and sets it on req
-5. Create a skeleton CCD case type based off the CcdCaseView, State and Role tables. Create a client to create and update a case. 
+5. Create a skeleton CCD case type based off the CcdCaseView, State and Role tables. Create a client to create and update a case. Implement get roles from RAS
 6. Implement the Citizen application journey (including continue a draft application)
 7. Implement the Citizen dashboard.
 8. Implement the Citizen sponsor journey
