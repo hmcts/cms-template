@@ -4,19 +4,38 @@ The minimum case-type definition needed for cms-template's case-list and workbas
 
 ## Roles
 
+User-type roles (granted by IDAM):
+
 | Role | Used by |
 |---|---|
 | `citizen` | Applicants themselves (citizen journey) |
 | `caseworker-cms-solicitor` | Recruitment agents — solicitor journey |
 | `caseworker-cms` | HR reviewers — caseworker journey |
 
+Case roles (granted by RAS — bracket-wrapped per `docs/ACCESS_CONTROL.md`):
+
+| Role | Granted to |
+|---|---|
+| `[CREATOR]` | The user who started the application (CCD auto-assigns on `createCase`) |
+| `[SPONSOR_1]`, `[SPONSOR_2]` | The two sponsors chosen at submit time (the cms-template calls `assignCaseRole` from the submit handler — ticket 8) |
+
 ## States
 
-`Draft` → `Submitted` → (`UnderReview` →) `Approved` \| `Rejected`
+`Draft` → `AwaitingSponsor` → `AwaitingReview` → `Approved` \| `Rejected`
+
+(Matches the Prisma `CaseState` enum: `DRAFT`, `AWAITING_SPONSOR`, `AWAITING_REVIEW`, `APPROVED`, `REJECTED`. The cms-template `ccd-client` maps between the two forms.)
 
 ## Events
 
-Only one: `createCase`. The app drives state transitions by writing to its own Postgres and (when `ccd-client` is implemented) mirroring the new state onto the CCD shell via `updateCaseShell`.
+| Event | Pre → Post | Triggered by |
+|---|---|---|
+| `createCase` | (none) → Draft | Citizen / solicitor starts an application |
+| `submitApplication` | Draft → AwaitingSponsor | Citizen submits with two sponsors chosen |
+| `sponsorEndorsement` | AwaitingSponsor → * | A sponsor records their supporting statement (callback transitions to AwaitingReview when both are present) |
+| `approveApplication` | AwaitingReview → Approved | Caseworker |
+| `rejectApplication` | AwaitingReview → Rejected | Caseworker |
+
+The app drives state transitions by writing to its own Postgres and mirroring the new state onto the CCD shell via `submitEvent` (from `src/libs/ccd-client/ccd.ts`).
 
 ## Local import
 
@@ -37,7 +56,7 @@ curl -X POST http://localhost:4451/import \
   -H "ServiceAuthorization: Bearer $(./scripts/s2s-token ccd_gw)"
 ```
 
-(`scripts/idam-token` and `scripts/s2s-token` are not shipped yet — add them when wiring the real ccd-client.)
+(`scripts/idam-token` and `scripts/s2s-token` are not shipped yet — add them when wiring up the local CCD stack end-to-end.)
 
 ## Validating before import
 
@@ -51,4 +70,4 @@ docker run --rm -v "$PWD:/in" \
 
 - `Searchable=true` is the default for every `CaseField` — that's deliberate; without it, Elasticsearch won't index the case and the workbasket stays empty.
 - No `CaseTypeTab.json` is shipped: XUI's case view is replaced by cms-template's own page tree, so tabs would be unused chrome.
-- `CaseEventToFields` keeps all four summary fields optional. The app pushes them via `updateCaseShell` when the citizen reaches the `check-answers` step.
+- `CaseEventToFields` keeps the four summary fields optional on `createCase`. The app pushes the rest of the data via `submitEvent` calls as the case progresses.

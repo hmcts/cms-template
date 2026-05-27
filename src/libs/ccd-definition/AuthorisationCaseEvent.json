@@ -1,5 +1,13 @@
 [
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "createCase", "UserRole": "citizen", "CRUD": "C" },
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "createCase", "UserRole": "caseworker-cms-solicitor", "CRUD": "C" },
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "createCase", "UserRole": "caseworker-cms", "CRUD": "C" }
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "createCase", "UserRole": "caseworker-cms", "CRUD": "C" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "submitApplication", "UserRole": "[CREATOR]", "CRUD": "CR" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "sponsorEndorsement", "UserRole": "[SPONSOR_1]", "CRUD": "CR" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "sponsorEndorsement", "UserRole": "[SPONSOR_2]", "CRUD": "CR" },
+
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "approveApplication", "UserRole": "caseworker-cms", "CRUD": "CR" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "rejectApplication", "UserRole": "caseworker-cms", "CRUD": "CR" }
 ]
