@@ -22,23 +22,22 @@ test("@regression anonymous user hitting a guarded solicitor route lands on IDAM
   await expect(page).toHaveURL(/localhost:5062\/login\?/);
 });
 
-test("@regression citizen can sign in and lands on the application start page", async ({ page }) => {
+test("@regression citizen can sign in and lands on the application start holding page", async ({ page }) => {
   await signIn(page, "citizen@dev.local");
   await expect(page).toHaveURL(/\/apply-to-join-hmcts\/start$/);
+  await expect(page.getByRole("heading", { name: /apply to join hmcts/i })).toBeVisible();
 });
 
-test("@regression caseworker can sign in and lands on /caseworker", async ({ page }) => {
+test("@regression caseworker can sign in and lands on /caseworker holding page", async ({ page }) => {
   await signIn(page, "hr@dev.local");
   await expect(page).toHaveURL(/\/caseworker$/);
-  // Page body content is rebuilt in ticket 11 — the caseworker workbasket
-  // handler currently calls a retired service and throws. We only assert the
-  // role guard let the user reach the URL.
+  await expect(page.getByRole("heading", { name: /caseworker workbasket/i })).toBeVisible();
 });
 
-test("@regression solicitor can sign in and lands on /solicitor", async ({ page }) => {
+test("@regression solicitor can sign in and lands on /solicitor holding page", async ({ page }) => {
   await signIn(page, "recruiter@dev.local");
   await expect(page).toHaveURL(/\/solicitor$/);
-  // Page body content is rebuilt in ticket 10 — see above.
+  await expect(page.getByRole("heading", { name: /your candidates/i })).toBeVisible();
 });
 
 test("@regression wrong-type user hitting another type's page sees the forbidden page", async ({ page }) => {
@@ -52,8 +51,8 @@ test("@regression XUI handoff with matching expected_sub redirects through the i
   await signIn(page, "hr@dev.local");
   await page.goto(`/cases/CMS-1/event/ext:reviewApplication?expected_sub=${SUB_BY_EMAIL["hr@dev.local"]}`);
   // The inbound router redirects to the page the event maps to. That URL
-  // itself 500s for now (ticket 12 owns it), but the redirect contract is
-  // what ticket 3 is asserting.
+  // itself 404s today (ticket 12 builds the destination), but the redirect
+  // contract is what ticket 3 is asserting.
   await expect(page).toHaveURL(/\/caseworker\/case\/CMS-1\/review-application/);
 });
 
