@@ -60,14 +60,18 @@ cms-template/
 │   │   │   ├── db-client.ts    # withCase(user, caseId, fn), withBypass(fn)
 │   │   │   └── generated/      # prisma generate output (gitignored)
 │   │   ├── prisma-db-access-generator/ # Custom Prisma generator (emits db-access.sql)
-│   │   ├── ccd-client/         # CCD proxy-case client (createCase, updateCaseShell)
+│   │   ├── ccd-definition/     # JSON CCD case-type fixtures (consumed by ticket 5's client)
 │   │   ├── role-assignment-service/    # resolveRolesForCase stub (RAS integration lands later)
 │   │   └── xui-bridge/         # xuiCaseDetailsUrl helper for the post-event return journey
 │   ├── pages/                  # File-system-routed Express handlers via @hmcts-cft/simple-router
 │   │   ├── auth/               # /auth/login (kick off OIDC), /auth/logout, /auth/logged-out
 │   │   ├── oauth2/callback/    # OIDC authorization-code exchange
 │   │   ├── cases/[caseRef]/event/[eventId]/ # XUI inbound deep-link dispatcher
-│   │   └── errors/             # forbidden / case-state-locked / unknown-event templates
+│   │   ├── errors/             # forbidden / case-state-locked / unknown-event templates
+│   │   ├── (footer)/           # Cross-cutting public pages (accessibility, cookies)
+│   │   ├── caseworker/         # Holding page — workbasket body lands in ticket 11
+│   │   ├── solicitor/          # Holding page — case list lands in ticket 10
+│   │   └── (citizen)/apply-to-join-hmcts/(start)/ # Holding page — journey lands in ticket 6
 │   ├── assets/                 # SCSS + client TS, bundled by Vite into dist/assets/
 │   └── locales/                # en/cy translations
 ├── test/
@@ -139,7 +143,7 @@ Editing the schema → `yarn db:generate` regenerates the SQL → `psql -f prism
 - Interfaces and types at the bottom
 
 **Domain-driven folder structure**:
-- Group by feature (e.g. `prisma-client/`, `ccd-client/`, `role-assignment-service/`)
+- Group by feature (e.g. `prisma-client/`, `role-assignment-service/`, `xui-bridge/`)
 - Do not group by type (e.g. `models/`, `controllers/`, `services/`)
 - Do not create generic folders (e.g. `utils/`, `helpers/`)
 - Workspace-shaped concerns live under `src/libs/<feature>/` with their own `package.json`. App-level wiring lives under `src/middleware/` or `src/services/`.

@@ -28,18 +28,4 @@ export interface CmsSession extends Session {
   // by /oauth2/callback.
   oidcCodeVerifier?: string;
   oidcNonce?: string;
-  // Deprecated: draft application data lives in Postgres under the ticket-1 schema.
-  // Retained so existing scaffold pages compile until tickets 6/9 rework the journeys.
-  developerApplication?: {
-    applicationId?: string;
-    caseRef?: string;
-    applicantName?: string;
-    applicantEmail?: string;
-    githubUsername?: string;
-    location?: string;
-    yearsExperience?: number;
-    primaryLanguage?: string;
-    frameworks?: string[];
-    motivation?: string;
-  };
 }

@@ -18,7 +18,7 @@ This plan was originally written to ship a stub IDAM picker. After the first pas
 - **`validateExpectedSub` mounted globally**, not per-route, with a `/auth/*` exemption to avoid login loops.
 - **`prismaClient()` reference→uuid lookup runs against the unscoped client** before `withCase` opens. Asymmetric with the rest of `withCase`'s callers (which pass uuids directly) but simpler than reshaping `withCase`'s signature.
 - **Citizen application journey pages stay open in this ticket.** The SPEC's `requireCaseState("DRAFT")` mount on `(personal-details)`/`(experience)`/`(check-answers)` is intent for ticket 6 — those routes don't carry `:caseRef` today and ticket 6 reworks the journey onto the new schema. Ticket 3 only mounts `requireRole("citizen")` on the citizen pages.
-- **Existing `developer-application` library calls in solicitor/caseworker pages are left alone.** Their TODOs flag a tickets-9/10/11/12 rewrite onto `withCase`/`req.db`. Ticket 3 just adds guards above them.
+- **Pages owned by later tickets are removed, not stubbed in-line.** The original first pass left the scaffold's `developer-application` library and the citizen/solicitor sub-journey, caseworker review and per-case view pages in place behind guards. A later cleanup commit removed all of them so ticket 3 ships only the URLs it actually owns: the index page (ticket 2), the auth pages, the OIDC callback, the XUI inbound dispatcher, the error templates, and the three "holding pages" (`/caseworker`, `/solicitor`, `/apply-to-join-hmcts/start`) that the callback redirects to. The holding pages render a placeholder pointing at the ticket that will build them out.
 
 ## Files to create / modify
 
@@ -69,19 +69,15 @@ All extend `_layouts/citizen.njk` and use flat locale keys (`{{ title }}`); `@hm
 | `src/libs/xui-bridge/return-url.test.ts` | Create |
 | `src/libs/xui-bridge/index.ts` | Create — barrel re-export |
 
-### Mounted guards on existing pages
+### Mounted guards on holding pages
 
-Each handler converted from `export const GET = handler` to `export const GET = [...guards, handler]`:
+Each handler is `export const GET = [...guards, handler]`. After the cleanup commit (#7), only the three holding pages T3 owns remain:
 
 | Path | Guards |
 |---|---|
 | `caseworker/index.ts` | `requireRole("caseworker")` |
-| `caseworker/case/[caseRef]/index.ts` | `requireRole("caseworker")`, `prismaClient()` |
-| `caseworker/review-application/review-application.ts` | `requireRole("caseworker")` |
 | `solicitor/index.ts` | `requireRole("solicitor")` |
-| `solicitor/case/[caseRef]/index.ts` | `requireRole("solicitor")`, `prismaClient()` |
-| `solicitor/apply-to-join-hmcts/(start|personal-details|experience|check-answers)/*` | `requireRole("solicitor")` |
-| `(citizen)/apply-to-join-hmcts/(start|personal-details|experience|check-answers|confirmation)/*` | `requireRole("citizen")` |
+| `(citizen)/apply-to-join-hmcts/(start)/start.ts` | `requireRole("citizen")` |
 
 ### App wiring
 
@@ -108,7 +104,7 @@ Each handler converted from `export const GET = handler` to `export const GET = 
 | `test/integration/require-case-state.test.ts` | Three cases against a real Postgres via `withCase`. |
 | `test/e2e/helpers/login.ts` | `signIn(page, email, returnTo?)` — fills the simulator's username/password form. |
 | `test/e2e/tests/auth.spec.ts` | Nine scenarios driving the real OIDC handshake against the simulator. |
-| `test/e2e/tests/{caseworker-review,citizen-onboarding,solicitor-case-list,solicitor-onboarding}.spec.ts` | Update to use `signIn()` helper. Marked `test.skip` — they exercise the retired `developer-application` service. |
+| `test/e2e/tests/{caseworker-review,citizen-onboarding,solicitor-case-list,solicitor-onboarding}.spec.ts` | First marked `test.skip` (they exercise the retired `developer-application` service), then deleted in the cleanup commit alongside the pages they cover. |
 
 ## Commits
 
@@ -118,6 +114,7 @@ Each handler converted from `export const GET = handler` to `export const GET = 
 4. **`f680c88` Mount guards across pages + XUI inbound router + E2E suite** — every existing page handler wrapped in guards, `src/pages/cases/[caseRef]/event/[eventId]/`, full E2E auth.spec.ts plus a `signIn` helper.
 5. **`edb2247` Fix locale interpolation, expected_sub loop, E2E expectations** — templates switch from `{{ en.title }}` to flat `{{ title }}` to match the render interceptor's contract. `validateExpectedSub` exempts `/auth/*` to break a login loop. Holding page corrects to `/apply-to-join-hmcts/start`. Skipped scaffold E2E specs are marked accordingly.
 6. **`c4aec11` Replace stub login with real OIDC against the IDAM simulator** — `oidc.ts` wires `openid-client@6.8.4` against `config.idam.issuer`. `/auth/login` becomes a PKCE-authorize redirect; `/oauth2/callback/index.ts` exchanges the code and fetches userinfo. Stub files (`stub-jwt`, `stub-users`, `stub-end-session`, the picker `login.njk`) and `idam.useStub` deleted. `docker-compose.yml` adds the `rse-idam-simulator` service. E2E `signIn` helper switched to fill the simulator's login form.
+7. **Trim to T1-T3 scope** — delete every page and lib that's owned by a later ticket: `caseworker/case/*`, `caseworker/review-application/`, `solicitor/case/*`, `solicitor/apply-to-join-hmcts/*`, the citizen sub-journey directories, `src/libs/developer-application/`, `src/libs/ccd-client/`, and the four skipped scaffold E2E specs. The three holding pages (`/caseworker`, `/solicitor`, `/apply-to-join-hmcts/start`) become minimal placeholders. The `(global)/` page group is renamed to `(footer)/`. `developerApplication?` is dropped from `CmsSession`. `src/libs/ccd-definition/` (T5 fixtures) is kept.
 
 ## Reusable existing patterns
 
@@ -135,10 +132,10 @@ From `apps/dtsse/cms-template/` with the docker stack up (`yarn deps:up`):
 yarn install
 yarn db:bootstrap                     # ticket-1 substrate
 yarn db:migrate:dev
-yarn lint                             # biome — 15 pre-existing errors in scaffold pages
+yarn lint                             # biome — 1 pre-existing warning in cft-ui-component-lib
 yarn test                             # 9 files, 34 unit tests
 yarn test:integration                 # 2 files, 12 tests (require-case-state + db-access)
-yarn test:e2e                         # 13 tests: 9 pass auth.spec.ts, 4 skipped scaffold specs
+yarn test:e2e                         # auth.spec.ts only — 9 tests
 ```
 
 End-to-end auth flow (manual smoke):

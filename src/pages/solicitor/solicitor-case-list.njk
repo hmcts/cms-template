@@ -1,30 +1,6 @@
 {% extends "_layouts/xui.njk" %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
-{% from "govuk/components/table/macro.njk" import govukTable %}
 
-{% block page_content %}
+{% block content %}
   <h1 class="govuk-heading-xl">{{ title }}</h1>
   <p class="govuk-body">{{ intro }}</p>
-
-  {% if cases.length == 0 %}
-    <p class="govuk-body">{{ empty }}</p>
-  {% else %}
-    {% set rows = [] %}
-    {% for c in cases %}
-      {% set rows = (rows.push([
-        { html: '<a class="govuk-link" href="/solicitor/case/' + c.caseRef + '">' + c.caseRef + '</a>' },
-        { text: c.applicantName },
-        { text: c.applicantEmail },
-        { text: c.state },
-        { text: c.dateSubmitted }
-      ]), rows) %}
-    {% endfor %}
-
-    {{ govukTable({
-      head: [{ text: "Case reference" }, { text: "Applicant" }, { text: "Email" }, { text: "Status" }, { text: "Date submitted" }],
-      rows: rows
-    }) }}
-  {% endif %}
-
-  <a href="/solicitor/apply-to-join-hmcts" class="govuk-button" role="button" data-module="govuk-button">{{ newApplication }}</a>
 {% endblock %}
