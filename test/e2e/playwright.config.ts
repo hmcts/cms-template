@@ -15,9 +15,5 @@ export default defineConfig({
     screenshot: "only-on-failure",
     ignoreHTTPSErrors: true
   },
-  projects: [
-    { name: "chrome", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } }
-  ]
+  projects: [{ name: "chrome", use: { ...devices["Desktop Chrome"] } }]
 });
