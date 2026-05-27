@@ -57,8 +57,18 @@ services:
     image: hmctspublic.azurecr.io/hmcts/rse/rse-idam-simulator:latest
     ports: ["5062:5062"]
     environment:
+      # JWT iss claim — what callers see baked into bearer tokens. We set it to
+      # the host-side URL because cms-template (on the host) and the browser
+      # are the consumers of the JWT. CCD's inbound JWT validation accepts
+      # tokens regardless of iss claim mismatch (it uses the JWKS for sig).
       SIMULATOR_JWT_ISSUER: http://localhost:5062/o
-      SIMULATOR_OPENID_BASE-URL: http://localhost:5062
+      # The simulator's getOpenIdConfig endpoint returns different `issuer`
+      # values based on the caller's network. In-network callers (CCD in
+      # docker) see http://idam-simulator:5062/o; out-of-network callers
+      # (cms-template on host, browser) see http://localhost:5062/o. This
+      # is what makes the same simulator instance pass strict OIDC-discovery
+      # validation on both sides.
+      SIMULATOR_OPENID_BASE-URL: http://idam-simulator:5062
       SIMULATOR_OPENID_BASE-URL-OUTSIDE-NETWORK: http://localhost:5062
       SERVER_PORT: 5062
       # Stub identities — IDAM-style usernames and roles. The cms-template
@@ -78,19 +88,22 @@ services:
       SIMULATOR_OIDC_USERS_3_PASSWORD: changeme-local
       SIMULATOR_OIDC_USERS_3_ROLES: caseworker-cms,caseworker-ras-validation
 
+  # S2S stub — mirrors what rse-cft-lib provides in-process for cftlib
+  # consumers. Accepts any microservice + any OTP, returns a JWT signed
+  # with HMAC256("a secret"). Avoids the real service-auth-provider's
+  # MICROSERVICE_KEYS registry and TOTP validation, which is overkill
+  # for local dev.
   service-auth-provider:
-    image: hmctspublic.azurecr.io/rpe/service-auth-provider:latest
+    image: node:20-alpine
     ports: ["4502:4502"]
-    environment:
-      SERVER_PORT: 4502
-      JWT_KEY: wThK0f0/lh3FlxFcL4xUWDMI5C1J9KyQBgblqgVCb+w=
-      MICROSERVICE_KEYS_CCD_DATA: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_CCD_GW: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_CCD_DEFINITION: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_CMS_TEMPLATE: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_AM_ROLE_ASSIGNMENT_SERVICE: AAAAAAAAAAAAAAAA
-      MICROSERVICE_KEYS_XUI_WEBAPP: AAAAAAAAAAAAAAAA
-      TESTING_SUPPORT_ENABLED: "true"
+    volumes:
+      - ./.docker/s2s-stub/server.js:/server.js:ro
+    command: ["node", "/server.js"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:4502/health > /dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # --- CCD core (definition-store + data-store + ES + logstash) ---
 
@@ -101,9 +114,11 @@ services:
       POSTGRES_USER: ccd
       POSTGRES_PASSWORD: ccd
       POSTGRES_HOST_AUTH_METHOD: trust
-      POSTGRES_MULTIPLE_DATABASES: data-store,definition-store
     volumes:
       - ccd-postgres-data:/var/lib/postgresql/data
+      # init-databases.sh runs on first boot — creates data-store +
+      # definition-store databases that the two CCD services connect to.
+      - ./.docker/ccd-postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ccd"]
       interval: 5s
@@ -149,6 +164,7 @@ services:
       DEFINITION_STORE_DB_PASSWORD: ccd
       DEFINITION_STORE_IDAM_KEY: AAAAAAAAAAAAAAAA
       IDAM_USER_URL: http://idam-simulator:5062
+      IDAM_OIDC_URL: http://idam-simulator:5062
       IDAM_S2S_URL: http://service-auth-provider:4502
       S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp,am_role_assignment_service
       ELASTIC_SEARCH_ENABLED: "true"
@@ -173,12 +189,17 @@ services:
       DATA_STORE_IDAM_KEY: AAAAAAAAAAAAAAAA
       DEFINITION_STORE_HOST: http://ccd-definition-store-api:4451
       IDAM_USER_URL: http://idam-simulator:5062
+      IDAM_OIDC_URL: http://idam-simulator:5062
       IDAM_S2S_URL: http://service-auth-provider:4502
       DATA_STORE_S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp,am_role_assignment_service
       ELASTIC_SEARCH_ENABLED: "true"
       ELASTIC_SEARCH_HOSTS: elasticsearch:9200
       ELASTIC_SEARCH_DATA_NODES_HOSTS: http://elasticsearch:9200
       ROLE_ASSIGNMENT_URL: http://am-role-assignment-service:4096
+      # cms-template doesn't use CDAM for documents; disable its health check
+      # so the data-store can report UP. Add CDAM back if document flows land.
+      MANAGEMENT_HEALTH_CASE-DOCUMENT-AM-API_ENABLED: "false"
+      CASE_DOCUMENT_AM_URL: http://service-auth-provider:4502
 
   ccd-definition-importer:
     image: hmctspublic.azurecr.io/ccd/definition-importer:latest
