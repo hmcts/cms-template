@@ -34,7 +34,7 @@
   "s2s": {
     "url": "http://localhost:4502",
     "microservice": "cms_template",
-    "secret": "cms-template-s2s-secret"
+    "secret": "AAAAAAAAAAAAAAAA"
   },
   "ras": {
     "url": "http://localhost:4096"
