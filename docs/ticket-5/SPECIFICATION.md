@@ -269,4 +269,22 @@ No behavioural change in the middleware — the function signature stays identic
 
 ## Status
 
-Pending. The CCD definition is partially scaffolded (states need revision); the CCD client was deleted in the trim-to-T1-T3 cleanup; the RAS resolver is still a stub; the S2S client does not yet exist; the docker-compose stack has CCD / RAS / S2S services commented out. After this ticket lands the implementation, ACCESS_CONTROL.md gate 2 is fully operational and tickets 6 / 8 / 9 / 12 can wire the journeys.
+**Implemented (code), partial (local stack).** Commits:
+
+| # | Commit | Subject |
+|---|---|---|
+| 1 | `eda11d5` | `libs/s2s/` — TOTP-signed S2S token client |
+| 2 | `4e2309c` | `getSystemUserToken()` — IDAM password grant for system user |
+| 3 | `43e5e88` | `libs/ccd-client/` — CCD + RAS read + RAS write |
+| 4 | `607a361` | Session-cache case roles; refresh at login + on case writes |
+| 5 | `d7885d6` | Retire `src/libs/role-assignment-service/` |
+| 6 | `3ee0d71` | Revise `libs/ccd-definition/` to align with the Prisma state model |
+| 7 | `d099925` | docker-compose: wire CCD + RAS + S2S services (partial — see STACK_NOTES.md) |
+
+**What's done**: 63 unit tests across `libs/s2s/`, `libs/oidc/system-user/`, `libs/ccd-client/{ccd, role-resolver, role-writer, refresh-roles}` all pass with `fetch` mocked. Typecheck clean. The `prismaClient()` middleware now reads from the session-cached role map populated by `refreshAllCaseRoles(req)` at login (called from `/oauth2-callback`). The bracket convention (`CASEWORKER` vs `[CREATOR]`) is honoured end-to-end. CCD case-type JSON aligned with the Prisma state model.
+
+**Architecture amendment vs SPEC §3.role-resolver.ts**: roles are session-cached, not fetched per request. `resolveRolesForCase()` is now overloaded — call with `(token, userId)` to get a `Record<caseId, string[]>` (used at login), or with `(token, userId, caseId)` to refresh one entry after a write. Both shapes wired through `libs/ccd-client/refresh-roles.ts` and called from `/oauth2-callback` (login) and the post-write lifecycle (tickets 6 / 8 / 12 wire these in).
+
+**What's outstanding**: the `docker-compose.yml` stack is drafted but `ccd-{definition,data}-store-api` and `am-role-assignment-service` fail boot due to (a) an issuer-claim mismatch between rse-idam-simulator (`http://localhost:5062/o`) and the in-network call URL, and (b) a missing `app-insights-connection-string` secret file. Resolution paths documented in [`STACK_NOTES.md`](STACK_NOTES.md). The Postgres / ES / S2S / IDAM-simulator / am-role-assignment-database tier boots clean. Integration tests against the running stack are deferred until those two issues land.
+
+The cms-template auth flow continues to work end-to-end against the existing IDAM simulator (the auth-spec E2E suite continues to pass). Routes that mount `prismaClient()` will silently see no case roles until RAS is reachable — `app.user_roles` carries only the user-type role until then.
