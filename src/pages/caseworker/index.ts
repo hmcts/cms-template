@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { requireRole } from "../../middleware/require-role.js";
+import { requireRole } from "../../libs/oidc/index.js";
 
 const en = {
   title: "Caseworker workbasket",

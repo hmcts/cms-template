@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
-import type { CmsUser } from "./session-user.js";
+import type { CmsUser } from "../session-user.js";
 import { setUser } from "./set-user.js";
 
 describe("setUser", () => {

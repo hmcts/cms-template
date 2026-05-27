@@ -6,12 +6,11 @@ import { createSimpleRouter } from "@hmcts-cft/simple-router";
 import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
+import { setUser, setupOidcClient } from "./libs/oidc/index.js";
+import { validateExpectedSub } from "./libs/xui-bridge/index.js";
 import { configureCftUiComponentLib } from "./middleware/cft-ui-component-lib.js";
-import { setupOidcClient } from "./middleware/oidc.js";
 import { configurePrismaClient } from "./middleware/prisma-client.js";
 import { configureRedis } from "./middleware/redis.js";
-import { setUser } from "./middleware/set-user.js";
-import { validateExpectedSub } from "./middleware/validate-expected-sub.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

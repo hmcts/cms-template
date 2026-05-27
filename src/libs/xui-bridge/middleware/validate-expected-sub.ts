@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type { CmsSession } from "./session-user.js";
+import type { CmsSession } from "../../oidc/session-user.js";
 
 /**
  * Implements the "Identity Consistency" check from the Decentralised

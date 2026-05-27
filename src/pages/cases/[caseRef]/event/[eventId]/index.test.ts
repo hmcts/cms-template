@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
-import type { CmsUser } from "../../../../../middleware/session-user.js";
+import type { CmsUser } from "../../../../../libs/oidc/index.js";
 import { GET } from "./index.js";
 
 describe("XUI inbound deep-link router", () => {

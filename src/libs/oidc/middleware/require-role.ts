@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type { UserType } from "./session-user.js";
+import type { UserType } from "../session-user.js";
 
 /**
  * Page-level guard. Mount as the first entry in a handler's middleware

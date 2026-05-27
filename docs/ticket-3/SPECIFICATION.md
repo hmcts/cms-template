@@ -23,7 +23,7 @@ The implementation uses `openid-client@6.8.4` and runs against the rse-idam-simu
 
 ## Deliverables
 
-### 1. Session user model (`src/middleware/session-user.ts`)
+### 1. Session user model (`src/libs/oidc/session-user.ts`)
 
 Owns the user shape and `deriveUserType()`. Depended on by every guard and by the OIDC callback handler.
 
@@ -61,7 +61,7 @@ export interface CmsSession extends Session {
 
 Solicitor takes precedence because `caseworker-cms-solicitor` contains the caseworker substring.
 
-### 2. OIDC client setup (`src/middleware/oidc.ts`)
+### 2. OIDC client setup (`src/libs/oidc/client.ts`)
 
 Single async `setupOidcClient()` called from `createApp()` once at boot:
 
@@ -116,11 +116,11 @@ Single GET handler at `src/pages/oauth2/callback/index.ts`:
 
 `/auth/logged-out` is a single page with a button back to `/`. EN + CY copy.
 
-### 6. `setUser` middleware (`src/middleware/set-user.ts`)
+### 6. `setUser` middleware (`src/libs/oidc/middleware/set-user.ts`)
 
 Trivially copies `req.session.user` to `req.user`. Always calls `next()`. Module augmentation declares `Request.user?: CmsUser`. Wired in `app.ts` immediately after `configureRedis(app, config)` and before the router.
 
-### 7. `validateExpectedSub` middleware (`src/middleware/validate-expected-sub.ts`)
+### 7. `validateExpectedSub` middleware (`src/libs/xui-bridge/middleware/validate-expected-sub.ts`)
 
 Mounted globally after `setUser()`. For any URL XUI might deep-link into:
 
@@ -129,7 +129,7 @@ Mounted globally after `setUser()`. For any URL XUI might deep-link into:
 3. If `req.user?.sub === expected_sub` → `next()`.
 4. Else: destroy `req.session.user`, redirect to `/auth/login?returnTo=<originalUrl-with-expected_sub-stripped>&expected_sub=<expected_sub>`.
 
-### 8. `requireRole` middleware (`src/middleware/require-role.ts`)
+### 8. `requireRole` middleware (`src/libs/oidc/middleware/require-role.ts`)
 
 ```ts
 export function requireRole(...allowed: UserType[]): RequestHandler;

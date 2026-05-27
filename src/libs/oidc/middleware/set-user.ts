@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type { CmsSession, CmsUser } from "./session-user.js";
+import type { CmsSession, CmsUser } from "../session-user.js";
 
 declare module "express-serve-static-core" {
   interface Request {

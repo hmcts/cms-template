@@ -1,8 +1,8 @@
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
+import type { CmsSession } from "../libs/oidc/index.js";
 import { type ScopedClient, withCase } from "../libs/prisma-client/db-client.js";
 import { type PrismaClient, prisma } from "../libs/prisma-client/prisma.js";
 import { resolveRolesForCase } from "../libs/role-assignment-service/role-resolver.js";
-import type { CmsSession } from "./session-user.js";
 
 declare module "express-serve-static-core" {
   interface Request {

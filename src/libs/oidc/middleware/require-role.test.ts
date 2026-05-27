@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
+import type { CmsUser } from "../session-user.js";
 import { requireRole } from "./require-role.js";
-import type { CmsUser } from "./session-user.js";
 
 describe("requireRole", () => {
   it("should redirect anonymous users to /auth/login with returnTo set", () => {

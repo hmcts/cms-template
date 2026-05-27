@@ -1,7 +1,6 @@
 import type { Request, Response } from "express";
 import * as client from "openid-client";
-import { getOidcClient, oidcRedirectUri, oidcScope } from "../../middleware/oidc.js";
-import type { CmsSession } from "../../middleware/session-user.js";
+import { type CmsSession, getOidcClient, oidcRedirectUri, oidcScope } from "../../libs/oidc/index.js";
 
 /**
  * Kick off the OIDC authorization-code flow with PKCE. Stores the
