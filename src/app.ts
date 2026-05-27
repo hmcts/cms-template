@@ -7,9 +7,9 @@ import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
 import { setUser, setupOidcClient } from "./libs/oidc/index.js";
+import { configurePrismaClient } from "./libs/prisma-client/index.js";
 import { validateExpectedSub } from "./libs/xui-bridge/index.js";
 import { configureCftUiComponentLib } from "./middleware/cft-ui-component-lib.js";
-import { configurePrismaClient } from "./middleware/prisma-client.js";
 import { configureRedis } from "./middleware/redis.js";
 
 const __filename = fileURLToPath(import.meta.url);

@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type { CaseState } from "../libs/prisma-client/prisma.js";
+import type { CaseState } from "../prisma.js";
 
 /**
  * Page-level guard. Must mount AFTER `prismaClient()` — relies on

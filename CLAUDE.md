@@ -44,16 +44,17 @@ cms-template/
 ├── src/
 │   ├── server.ts               # Process entry
 │   ├── app.ts                  # createApp() — wires every configure-X step in order
-│   ├── middleware/             # App-boot middleware (Redis, Prisma client, GOV.UK styling)
+│   ├── middleware/             # App-boot wiring (called once during createApp)
 │   │   ├── redis.ts            # configureRedis(app, config) → app.locals.redis + session store
-│   │   ├── prisma-client.ts    # configurePrismaClient(app) → app.locals.unscopedDb + prismaClient() request handler
-│   │   ├── cft-ui-component-lib.ts # configureCftUiComponentLib(app) — styles, nunjucks, xui header/footer locals
-│   │   └── require-case-state.ts # requireCaseState(...states) page guard (needs prismaClient)
+│   │   └── cft-ui-component-lib.ts # configureCftUiComponentLib(app) — styles, nunjucks, xui header/footer locals
 │   ├── libs/                   # Workspace libs (each its own package.json or plain TS folder)
-│   │   ├── prisma-client/      # Generated Prisma client + withCase/withBypass wrappers
+│   │   ├── prisma-client/      # Prisma client + withCase/withBypass + per-request scoping
 │   │   │   ├── prisma.ts       # Singleton + PrismaPg adapter + pg.Pool
 │   │   │   ├── db-client.ts    # withCase(user, caseId, fn), withBypass(fn)
-│   │   │   └── generated/      # prisma generate output (gitignored)
+│   │   │   ├── generated/      # prisma generate output (gitignored)
+│   │   │   └── middleware/
+│   │   │       ├── prisma-client.ts    # configurePrismaClient + prismaClient() request handler
+│   │   │       └── require-case-state.ts # requireCaseState(...states) page guard (needs req.db)
 │   │   ├── prisma-db-access-generator/ # Custom Prisma generator (emits db-access.sql)
 │   │   ├── ccd-definition/     # JSON CCD case-type fixtures (consumed by ticket 5's client)
 │   │   ├── oidc/               # IDAM OIDC client + identity model + page guards
