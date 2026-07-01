@@ -211,6 +211,10 @@ services:
       IDAM_API_BASE_URL: http://idam-simulator:5062
       IDAM_S2S_URL: http://service-auth-provider:4502
       DATA_STORE_S2S_AUTHORISED_SERVICES: ccd_data,ccd_gw,ccd_definition,cms_template,xui_webapp,am_role_assignment_service
+      # Allow cms_template to call POST/DELETE /case-users so libs/ccd-client's
+      # assignCaseRole can assign [SPONSOR_*] via CCD (which forwards to RAS as
+      # ccd_data). Defaults to aac_manage_case_assignment only.
+      CCD_S2S_AUTHORISED_SERVICES_CASE_USER_ROLES: aac_manage_case_assignment,cms_template
       ELASTIC_SEARCH_ENABLED: "true"
       ELASTIC_SEARCH_HOSTS: elasticsearch:9200
       ELASTIC_SEARCH_DATA_NODES_HOSTS: http://elasticsearch:9200
@@ -255,21 +259,13 @@ services:
       timeout: 5s
       retries: 20
 
-  # One-shot: seed org-level role assignments into RAS Postgres directly,
-  # mirroring cftlib's lib.configureRoleAssignments(json) approach. Runs
-  # after the RAS database is healthy. Case-level [CREATOR] / [SPONSOR_*]
-  # assignments are created at runtime by libs/ccd-client/role-writer.ts.
-  ras-bootstrap:
-    image: postgres:14-alpine
-    depends_on:
-      am-role-assignment-database: { condition: service_healthy }
-    volumes:
-      - ./.docker/ras-bootstrap/populate.sh:/populate.sh:ro
-    entrypoint: ["sh", "/populate.sh"]
-    restart: on-failure
-
   am-role-assignment-service:
-    image: hmctspublic.azurecr.io/am/role-assignment-service:latest
+    # Derived from the official RAS image, adding role_dtsse.json to the
+    # baked-in role catalogue so RAS recognises [SPONSOR_1]/[SPONSOR_2].
+    # See .docker/ras-roleconfig/Dockerfile for the why.
+    build:
+      context: ./.docker/ras-roleconfig
+    image: cms-template/role-assignment-service:local
     depends_on:
       am-role-assignment-database: { condition: service_healthy }
       idam-simulator: { condition: service_started }

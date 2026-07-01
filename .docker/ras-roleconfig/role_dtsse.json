@@ -1,0 +1,42 @@
+[
+  {
+    "name": "[SPONSOR_1]",
+    "label": "Sponsor 1",
+    "description": "First sponsoring developer on a CMS application",
+    "category": "CITIZEN",
+    "type": "CASE",
+    "substantive": false,
+    "patterns": [
+      {
+        "roleType": { "mandatory": true, "values": ["CASE"] },
+        "grantType": { "mandatory": true, "values": ["SPECIFIC"] },
+        "classification": { "mandatory": true, "values": ["RESTRICTED"] },
+        "attributes": {
+          "jurisdiction": { "mandatory": true },
+          "caseType": { "mandatory": true },
+          "caseId": { "mandatory": true }
+        }
+      }
+    ]
+  },
+  {
+    "name": "[SPONSOR_2]",
+    "label": "Sponsor 2",
+    "description": "Second sponsoring developer on a CMS application",
+    "category": "CITIZEN",
+    "type": "CASE",
+    "substantive": false,
+    "patterns": [
+      {
+        "roleType": { "mandatory": true, "values": ["CASE"] },
+        "grantType": { "mandatory": true, "values": ["SPECIFIC"] },
+        "classification": { "mandatory": true, "values": ["RESTRICTED"] },
+        "attributes": {
+          "jurisdiction": { "mandatory": true },
+          "caseType": { "mandatory": true },
+          "caseId": { "mandatory": true }
+        }
+      }
+    ]
+  }
+]

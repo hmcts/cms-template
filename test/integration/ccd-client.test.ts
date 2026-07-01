@@ -94,7 +94,12 @@ describeIfStack("ccd-client against the local stack", () => {
       // ccd-data-store-api's own system user — CCD calls IDAM internally
       // with these credentials on every case mutation, defaults per the
       // image's application.properties.
-      seedUser("data.store.idam.system.user@gmail.com", ["caseworker"], "Pa55word11")
+      seedUser("data.store.idam.system.user@gmail.com", ["caseworker"], "Pa55word11"),
+      // cms-template's system user — assignCaseRole authenticates as this
+      // to call CCD's /case-users. In-app this is seeded at boot by
+      // setupOidcClient(); the integration test boots no app, so seed here.
+      // Password must match config idam.systemUserPassword.
+      seedUser("cms-template-system@hmcts.net", ["caseworker-cms", "caseworker"], "changeme-local")
     ]);
     const [citToken, spToken] = await Promise.all([tokenFor(CITIZEN.email), tokenFor(SPONSOR.email)]);
     citizen = makeUser(CITIZEN.email, citUid, citToken);
@@ -125,12 +130,11 @@ describeIfStack("ccd-client against the local stack", () => {
   }, 30_000);
 
   it("CCD auto-assigns [CREATOR] and assignCaseRole writes [SPONSOR_1]", async () => {
-    // CCD writes the [CREATOR] assignment to RAS itself (S2S identity
-    // ccd_data) at createCase time — that's the only path RAS's Drools
-    // rules approve. [SPONSOR_*] writes go through assignCaseRole, which
-    // bypasses RAS's HTTP API and writes directly to its Postgres (see
-    // libs/ccd-client/role-writer.ts).
-    const { assignCaseRole, resolveRolesForCase, closeRoleWriterPool } = await import("#ccd-client");
+    // CCD auto-assigns [CREATOR] to the case owner (as its own ccd_data
+    // S2S identity) at createCase time. assignCaseRole writes [SPONSOR_*]
+    // via CCD's POST /case-users, which forwards to RAS as ccd_data — the
+    // only writer RAS's Drools rules accept (see libs/ccd-client/role-writer.ts).
+    const { assignCaseRole, resolveRolesForCase } = await import("#ccd-client");
 
     await assignCaseRole(_sponsor.sub, ccdId, "[SPONSOR_1]");
 
@@ -139,7 +143,5 @@ describeIfStack("ccd-client against the local stack", () => {
 
     expect(citizenRoles).toContain("[CREATOR]");
     expect(sponsorRoles).toContain("[SPONSOR_1]");
-
-    await closeRoleWriterPool();
   }, 30_000);
 });

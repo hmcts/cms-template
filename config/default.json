@@ -37,8 +37,7 @@
     "secret": "AAAAAAAAAAAAAAAA"
   },
   "ras": {
-    "url": "http://localhost:4096",
-    "databaseUrl": "postgres://am:am@localhost:5451/role_assignment"
+    "url": "http://localhost:4096"
   },
   "xui": {
     "baseUri": "https://manage-case.aat.platform.hmcts.net"

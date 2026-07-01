@@ -48,6 +48,28 @@ The dash-separated form of the env var name matters — `case-document-am-api` i
 
 Add CDAM back if document flows land.
 
+## Mechanism 4 — Case-role writes go through CCD, not RAS
+
+cms-template assigns `[SPONSOR_1]`/`[SPONSOR_2]` via `assignCaseRole` (`libs/ccd-client/role-writer.ts`), which calls CCD's `POST /case-users` — **not** RAS directly.
+
+RAS's Drools rules (`am-role-assignment-service` `validationrules/ccd/ccd-case-role-validation.drl`) only approve case-role *creation* when the calling S2S service is `ccd_data` or `aac_manage_case_assignment`. A direct `POST /am/role-assignments` from `cms_template` falls through to `reject_unapproved_create_role_assignments` (422). CCD's `/case-users` forwards to RAS under CCD's own `ccd_data` identity, which the rules accept — the same path AAC and XUI use. (`[CREATOR]` is auto-assigned by CCD at case-create; only `[SPONSOR_*]` need an explicit call.)
+
+CCD gates `/case-users` on its own allow-list. We add `cms_template`:
+
+```yaml
+CCD_S2S_AUTHORISED_SERVICES_CASE_USER_ROLES: aac_manage_case_assignment,cms_template
+```
+
+RAS's validation step feign-calls CCD `/cases/{id}` back as its admin user (`cms-template-system@hmcts.net`) to load case data. That user therefore needs the `caseworker-cms` IDAM role so CCD's `AuthorisationCaseType` grants read on the CMS case type. Seeded at app boot by `setupOidcClient()` (and in the integration test's `beforeAll`); `SIMULATOR_OIDC_USERS_*_ROLES` only accepts one role, so the multi-role seed goes via `/testing-support/accounts`.
+
+## Mechanism 5 — Injecting a DTSSE role catalogue into RAS
+
+Even as `ccd_data`, RAS rejects `[SPONSOR_1]`/`[SPONSOR_2]` at its second validation stage (`validate_role_assignment_against_patterns`): it matches the requested role against a catalogue read from the `roleconfig/` classpath directory *inside its jar* (`JacksonUtils` static init, hard-coded `ROLES_DIR` — no env override). `[CREATOR]` is a universal CCD role present in `role_ccd.json` and passes; the sponsor roles are project-invented and appear in no catalogue.
+
+`roleconfig` resolves as a single classpath location that RAS walks wholesale, so a mounted override directory would *shadow* `role_ccd.json` and break `[CREATOR]`. The file has to live inside the jar's own `roleconfig/`. `.docker/ras-roleconfig/Dockerfile` builds a derived image that splices `role_dtsse.json` (`[SPONSOR_1]`, `[SPONSOR_2]`, modelled on the `[CREATOR]`/CITIZEN pattern) into `BOOT-INF/classes/roleconfig/` via a JDK builder stage (the runtime image is distroless — no shell or `jar` tool). `docker-compose.yml` points `am-role-assignment-service` at this build. RAS logs `Loaded 226 roles from drool` at boot (up from 224) when it's picked up.
+
+This is **local-only**. The production-correct equivalent is a `role_dtsse.json` PR into `am-role-assignment-service` (same as `role_civil.json`, `role_iac.json`, etc.); out of scope while this is a local exemplar.
+
 ## What's UP
 
 | Service | Port | Endpoint to probe |
@@ -68,7 +90,7 @@ Add CDAM back if document flows land.
 
 - **CDAM** (`ccd-case-document-am-api`, port 4455). cms-template doesn't upload documents; not needed.
 - **XUI manage-cases** (port 3000). cms-template replaces the XUI case view. Not needed for ticket 5.
-- **CCD case-type import** is not yet automated. The `ccd-definition-importer` image expects `CCD_DEF_FILENAME` (an xlsx) or `CCD_DEF_URLS` (a list of URLs to download). Our definitions are JSON. Import manually with `curl -X POST http://localhost:4451/import` (see `src/libs/ccd-definition/README.md`), or convert to xlsx via `ccd-definition-processor` and point the importer at it. The `ccd-definition-importer` service is left in compose but currently fails-fast with `restart: on-failure`.
+- **CCD case-type import** runs via `scripts/import-ccd-definition.sh` (not the `ccd-definition-importer` image, which expects xlsx/URLs while our definitions are JSON). The script converts `src/libs/ccd-definition/*.json` → xlsx with `ccd-definition-processor`, registers the AccessProfiles (user types + case roles), and `POST`s to `http://localhost:4451/import`. Run it after `yarn deps:up`.
 
 ## Smoke test
 

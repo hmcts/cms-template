@@ -33,8 +33,7 @@
     "secret": "S2S_SECRET"
   },
   "ras": {
-    "url": "RAS_URL",
-    "databaseUrl": "RAS_DATABASE_URL"
+    "url": "RAS_URL"
   },
   "xui": {
     "baseUri": "XUI_BASE_URI"

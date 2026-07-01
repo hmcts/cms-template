@@ -11,7 +11,7 @@ After this ticket:
 - The citizen / solicitor "start application" step calls `createCase()`, which returns a `caseRef` (stored on the local `Case.ccdRef`); CCD auto-assigns `[CREATOR]` to the user in RAS as a side-effect.
 - State transitions on the local case (`DRAFT → AWAITING_SPONSOR → AWAITING_REVIEW → APPROVED|REJECTED`) are mirrored into the CCD proxy case via `submitEvent()`. Only the `CcdCaseView` fields go over the wire; rich data stays in local Postgres.
 - `resolveRolesForCase(userId, caseId)` is no longer a stub. It returns bracketed case-role names (`[CREATOR]`, `[SPONSOR_1]`, `[SPONSOR_2]`) from RAS. The `prismaClient()` middleware passes them into `app.user_roles`, completing gate 3.
-- `assignCaseRole(actorId, caseId, role, assignedBy)` is available for the sponsor-selection step (ticket 8) to assign `[SPONSOR_1]` / `[SPONSOR_2]`.
+- `assignCaseRole(userId, caseId, role)` is available for the sponsor-selection step (ticket 8) to assign `[SPONSOR_1]` / `[SPONSOR_2]` via CCD's `POST /case-users`.
 - `yarn deps:up` brings a complete local CCD + RAS + S2S stack alongside the existing Postgres / Redis / IDAM-simulator.
 
 ## Design context
@@ -22,7 +22,7 @@ After this ticket:
 
 **State names.** Prisma's `CaseState` enum is canonical: `DRAFT`, `AWAITING_SPONSOR`, `AWAITING_REVIEW`, `APPROVED`, `REJECTED`. CCD's `State.json` uses PascalCase per CCD convention: `Draft`, `AwaitingSponsor`, `AwaitingReview`, `Approved`, `Rejected`. The mapping lives in `libs/ccd-client/`. The current `libs/ccd-definition/State.json` (`Submitted` / `UnderReview`) is **revised** to match.
 
-**System credentials.** `assignCaseRole` from a citizen request can't elevate-assign roles to a third-party sponsor — RAS rejects it. The cms-template needs a system caseworker user (config: `idam.systemUserSub`, `idam.systemUserPassword`) whose IDAM token authorises the assignment. The token-acquisition mechanism reuses the existing `libs/oidc/` client-credentials path if it covers this, otherwise a small follow-up.
+**System credentials.** `assignCaseRole` from a citizen request can't elevate-assign roles to a third-party sponsor. The cms-template needs a system caseworker user (config: `idam.systemUserSub`, `idam.systemUserPassword`) whose IDAM token authorises the CCD `/case-users` call. The token is acquired via `libs/oidc/system-user.ts` (resource-owner password grant). The user is seeded with `caseworker-cms` because RAS's own validation feign-calls CCD `/cases/{id}` as this user, and that read needs CMS case-type authorisation.
 
 ## Deliverables
 
@@ -148,33 +148,33 @@ headers: Authorization: Bearer <system-or-user-token>
          ServiceAuthorization: Bearer <getS2sToken()>
 ```
 
-Filter the `roleAssignmentResponse[]` to `status === "LIVE"`; map `roleName`; return `string[]`. Values are already bracket-wrapped by RAS convention (`[CREATOR]`, `[SPONSOR_1]`, …).
+Map `roleName` over `roleAssignmentResponse[]`; return `string[]`. Values are already bracket-wrapped by RAS convention (`[CREATOR]`, `[SPONSOR_1]`, …). The query endpoint returns only LIVE assignments and does **not** echo a `status` field on them, so there's no status filter (an earlier draft filtered on `status === "LIVE"` and discarded everything).
 
-#### `role-writer.ts` — RAS write
+#### `role-writer.ts` — case-role write via CCD
 
-`assignCaseRole(actorId: string, caseId: string, role: string, assignedBy: string): Promise<void>` — new.
+`assignCaseRole(userId: string, caseId: string, role: string): Promise<void>` — assigns `[SPONSOR_1]` / `[SPONSOR_2]` to the chosen sponsor accounts.
+
+**Writes go through CCD, not RAS directly.** RAS's Drools rules only approve case-role *creation* from the S2S identities `ccd_data` and `aac_manage_case_assignment` — a direct `POST /am/role-assignments` from `cms_template` is rejected (422 `reject_unapproved_create_role_assignments`). CCD's `POST /case-users` endpoint forwards to RAS using CCD's own `ccd_data` identity, which the rules accept. This is the same path AAC and XUI use.
 
 ```
-POST {config.ras.url}/am/role-assignments
-body: { roleRequest: { assignerId: assignedBy,
-                       process: "cms-template",
-                       reference: <uuid>,
-                       replaceExisting: false },
-        requestedRoles: [{ actorIdType: "IDAM",
-                           actorId,
-                           roleType: "CASE",
-                           roleName: role,
-                           grantType: "SPECIFIC",
-                           classification: "PUBLIC",
-                           readOnly: false,
-                           attributes: { caseId,
-                                         jurisdiction: "DTSSE",
-                                         caseType: "CMS" } }] }
+POST {config.ccd.dataStoreUrl}/case-users
+body: { case_users: [{ case_id: caseId,
+                       user_id: userId,
+                       case_role: role }] }
 headers: Authorization: Bearer <system-user IDAM token>
          ServiceAuthorization: Bearer <getS2sToken()>
 ```
 
-`assignedBy` is the system caseworker user from `config.idam.systemUserSub`. The IDAM token for that user is acquired via the existing `libs/oidc/` machinery (client credentials or password grant — implementation-time decision).
+The IDAM token is the system user's (`config.idam.systemUserSub`), acquired via `libs/oidc/system-user.ts` (resource-owner password grant). A citizen can't assign roles to a third-party sponsor.
+
+Two gates had to be opened for this to work locally (see [`STACK_NOTES.md`](STACK_NOTES.md) Mechanisms 4 & 5):
+
+- **CCD's caller allow-list.** CCD gates `/case-users` on `CCD_S2S_AUTHORISED_SERVICES_CASE_USER_ROLES` (default `aac_manage_case_assignment`). We add `cms_template` to it — a config/env change, the intended extension point.
+- **RAS's role catalogue.** RAS validates the requested role against a baked-in catalogue (`roleconfig/role_*.json` inside its jar). `[CREATOR]` is a universal CCD role and passes; `[SPONSOR_1]`/`[SPONSOR_2]` are project-invented and aren't in any catalogue, so RAS rejects them at the pattern-validation stage. We inject a `role_dtsse.json` into the RAS image (`.docker/ras-roleconfig/`). This is local-only; the production-correct equivalent is a `role_dtsse.json` PR into `am-role-assignment-service` (same as `role_civil.json` etc), out of scope here.
+
+`[CREATOR]` is **not** assigned here — CCD auto-assigns it to the case owner at `createCase` time.
+
+Idempotent on CCD's side: it filters out already-existing (case, user, role) assignments before forwarding to RAS.
 
 #### `index.ts` — barrel
 
@@ -190,9 +190,9 @@ Unit tests mocking `fetch`, one file per source file:
 
 - `ccd.test.ts` — token-then-content flow for both create and event paths; header construction; `CcdClientError` mapping.
 - `role-resolver.test.ts` — query body construction; `LIVE` filtering; mapping to `string[]`.
-- `role-writer.test.ts` — assignment payload shape; idempotency edge (`replaceExisting: false`).
+- `role-writer.test.ts` — `POST /case-users` payload shape; system-user + S2S auth headers; `CcdClientError` on non-2xx.
 
-No integration tests until the docker stack (Deliverable 4) is in place.
+Plus `test/integration/ccd-client.test.ts` against the running stack: `createCase` → `submitEvent` → CCD auto-`[CREATOR]` is queryable → `assignCaseRole([SPONSOR_1])` → the sponsor's `resolveRolesForCase` returns `[SPONSOR_1]`.
 
 ### 4. Config + `docker-compose.yml`
 
@@ -226,13 +226,13 @@ The current file has CCD + service-auth-provider services commented out. Uncomme
 | `logstash` | `hmctspublic.azurecr.io/ccd/logstash:latest` | — | Ships rows from ccd-postgres into Elasticsearch |
 | `ccd-definition-store-api` | `hmctspublic.azurecr.io/ccd/definition-store-api:latest` | 4451 | Receives the `libs/ccd-definition` import |
 | `ccd-data-store-api` | `hmctspublic.azurecr.io/ccd/data-store-api:latest` | 4452 | Target of `createCase` / `submitEvent` |
-| `service-auth-provider` | `hmctspublic.azurecr.io/rpe/service-auth-provider:latest` | 4502 | Target of `getS2sToken()` |
-| `am-role-assignment-service` | `hmctspublic.azurecr.io/am/role-assignment-service:latest` | 4096 | Target of RAS read/write — verify Postgres backing requirement |
-| `ccd-definition-importer` | `hmctspublic.azurecr.io/ccd/definition-importer:latest` | — | One-shot; uploads `./src/libs/ccd-definition` on first boot |
+| `service-auth-provider` | in-process Node stub (`.docker/s2s-stub/`) | 4502 | Target of `getS2sToken()`; real image's `MICROSERVICE_KEYS_*` contract was unworkable — see STACK_NOTES Mechanism 2 |
+| `am-role-assignment-service` | derived from `hmctspublic.azurecr.io/am/role-assignment-service:latest` (`.docker/ras-roleconfig/`) | 4096 | RAS read + CCD-mediated write; derived image adds `role_dtsse.json` (STACK_NOTES Mechanism 5); own Postgres on 5451 |
+| `am-role-assignment-database` | `postgres:14-alpine` | 5451 | RAS's own schema (Flyway-managed) |
 
-Env-var contracts across these services drift — pull the current shape from [`hmcts/ccd-docker`](https://github.com/hmcts/ccd-docker) upstream and update in one pass. Compose boot budget: ~60s for ES + CCD to settle, then `ccd-definition-importer` runs.
+Env-var contracts across these services drift — pull the current shape from [`hmcts/ccd-docker`](https://github.com/hmcts/ccd-docker) upstream and update in one pass. Compose boot budget: ~60-90s for ES + CCD to settle.
 
-**Open question** to confirm at implementation time: whether `rse-idam-simulator` also stubs RAS, or whether the real `am-role-assignment-service` is required. If the simulator covers RAS, prefer that for faster boot.
+**Resolved**: `rse-idam-simulator` does not stub RAS; the real `am-role-assignment-service` runs with its own Postgres (`am-role-assignment-database`, port 5451). Case-type import runs via `scripts/import-ccd-definition.sh` rather than the `ccd-definition-importer` image (which wants xlsx/URLs, not our JSON) — see STACK_NOTES.
 
 Add `yarn deps:up && <wait-for-health>` smoke verification to README so engineers can confirm the stack is healthy before running the cms-template app.
 
@@ -263,28 +263,23 @@ No behavioural change in the middleware — the function signature stays identic
 - `yarn deps:up` brings up the full stack — Postgres, Redis, ccd-postgres, elasticsearch, logstash, ccd-definition-store-api, ccd-data-store-api, service-auth-provider, am-role-assignment-service, ccd-definition-importer, idam-simulator — healthy within ~60s.
 - `ccd-definition-importer` uploads the revised `libs/ccd-definition/` on first boot; the CMS case type is queryable via `GET {ccd.definitionStoreUrl}/api/data/case-type/CMS`.
 - A test harness can call `createCase(user, { firstName: "Alex", lastName: "Citizen", applicantEmail: "alex@example.com", dateSubmitted: ... })` against the local CCD, get back a numeric `caseRef`, and verify with `resolveRolesForCase(user.sub, ccdId)` that `[CREATOR]` was auto-assigned.
-- `assignCaseRole(sponsorSub, ccdId, "[SPONSOR_1]", systemUserSub)` succeeds; subsequent `resolveRolesForCase(sponsorSub, ccdId)` returns `["[SPONSOR_1]"]`.
+- `assignCaseRole(sponsorSub, ccdId, "[SPONSOR_1]")` succeeds; subsequent `resolveRolesForCase(sponsorToken, sponsorSub, ccdId)` returns `["[SPONSOR_1]"]`.
 - `prismaClient()` middleware, with the lib live, populates `app.user_roles` with the full union. Manual integration check: a citizen who is `[CREATOR]` of a case reads their own `dateOfBirth` column (visible via the `[CREATOR]` grant in `column_role_access`); a different citizen with no case role reads `NULL`.
 - `import ... from "#role-assignment-service"` no longer resolves anywhere in the codebase; all consumers use `#ccd-client`.
 
 ## Status
 
-**Implemented (code), partial (local stack).** Commits:
+**Implemented.** The full local stack boots healthy via `yarn deps:up` and the end-to-end role round-trip works.
 
-| # | Commit | Subject |
-|---|---|---|
-| 1 | `eda11d5` | `libs/s2s/` — TOTP-signed S2S token client |
-| 2 | `4e2309c` | `getSystemUserToken()` — IDAM password grant for system user |
-| 3 | `43e5e88` | `libs/ccd-client/` — CCD + RAS read + RAS write |
-| 4 | `607a361` | Session-cache case roles; refresh at login + on case writes |
-| 5 | `d7885d6` | Retire `src/libs/role-assignment-service/` |
-| 6 | `3ee0d71` | Revise `libs/ccd-definition/` to align with the Prisma state model |
-| 7 | `d099925` | docker-compose: wire CCD + RAS + S2S services (partial — see STACK_NOTES.md) |
+**What's done**: 63 unit tests (`libs/s2s/`, `libs/oidc/system-user/`, `libs/ccd-client/{ccd, role-resolver, role-writer, refresh-roles}`) pass with `fetch` mocked, plus 3 integration tests against the running stack (`test/integration/ccd-client.test.ts`). Typecheck and lint clean. `prismaClient()` reads from the session-cached role map populated by `refreshAllCaseRoles(req)` at login. The bracket convention (`CASEWORKER` vs `[CREATOR]`) is honoured end-to-end. CCD case-type JSON aligned with the Prisma state model.
 
-**What's done**: 63 unit tests across `libs/s2s/`, `libs/oidc/system-user/`, `libs/ccd-client/{ccd, role-resolver, role-writer, refresh-roles}` all pass with `fetch` mocked. Typecheck clean. The `prismaClient()` middleware now reads from the session-cached role map populated by `refreshAllCaseRoles(req)` at login (called from `/oauth2-callback`). The bracket convention (`CASEWORKER` vs `[CREATOR]`) is honoured end-to-end. CCD case-type JSON aligned with the Prisma state model.
+**Architecture amendment 1 — session-cached roles (vs SPEC §3.role-resolver.ts).** Roles are session-cached, not fetched per request. `resolveRolesForCase()` is overloaded — `(token, userId)` returns a `Record<caseId, string[]>` (used at login); `(token, userId, caseId)` refreshes one entry after a write. Both wired through `libs/ccd-client/refresh-roles.ts`, called from `/oauth2-callback` (login) and the post-write lifecycle (tickets 6 / 8 / 12 wire these in).
 
-**Architecture amendment vs SPEC §3.role-resolver.ts**: roles are session-cached, not fetched per request. `resolveRolesForCase()` is now overloaded — call with `(token, userId)` to get a `Record<caseId, string[]>` (used at login), or with `(token, userId, caseId)` to refresh one entry after a write. Both shapes wired through `libs/ccd-client/refresh-roles.ts` and called from `/oauth2-callback` (login) and the post-write lifecycle (tickets 6 / 8 / 12 wire these in).
+**Architecture amendment 2 — case-role writes go through CCD, not RAS (vs SPEC §3.role-writer.ts).** RAS's Drools rules reject case-role creation from `cms_template`; only `ccd_data` / `aac_manage_case_assignment` are accepted. `assignCaseRole` therefore calls CCD's `POST /case-users`, which forwards to RAS as `ccd_data`. Two local enablers were needed (see [`STACK_NOTES.md`](STACK_NOTES.md) Mechanisms 4 & 5):
 
-**What's outstanding**: the `docker-compose.yml` stack is drafted but `ccd-{definition,data}-store-api` and `am-role-assignment-service` fail boot due to (a) an issuer-claim mismatch between rse-idam-simulator (`http://localhost:5062/o`) and the in-network call URL, and (b) a missing `app-insights-connection-string` secret file. Resolution paths documented in [`STACK_NOTES.md`](STACK_NOTES.md). The Postgres / ES / S2S / IDAM-simulator / am-role-assignment-database tier boots clean. Integration tests against the running stack are deferred until those two issues land.
+- `cms_template` added to `CCD_S2S_AUTHORISED_SERVICES_CASE_USER_ROLES` (CCD's caller allow-list).
+- `role_dtsse.json` (defining `[SPONSOR_1]`/`[SPONSOR_2]`) injected into the RAS image via `.docker/ras-roleconfig/`, because RAS validates requested roles against a catalogue baked into its jar. Local-only; the production equivalent is a PR into `am-role-assignment-service`.
 
-The cms-template auth flow continues to work end-to-end against the existing IDAM simulator (the auth-spec E2E suite continues to pass). Routes that mount `prismaClient()` will silently see no case roles until RAS is reachable — `app.user_roles` carries only the user-type role until then.
+The earlier direct-RAS-write attempt (`POST /am/role-assignments` from `cms_template`, then a direct RAS-Postgres insert) is fully retired — no `pg` dependency, no `ras.databaseUrl`, no `ras-bootstrap` sidecar.
+
+The cms-template auth flow continues to work end-to-end against the IDAM simulator (the auth-spec E2E suite continues to pass).
