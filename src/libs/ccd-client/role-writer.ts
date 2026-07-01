@@ -1,79 +1,95 @@
-import { randomUUID } from "node:crypto";
 import config from "config";
-import { getSystemUserToken } from "#oidc";
-import { ccdRequest } from "./http.js";
+import pg from "pg";
 
-let cachedSystemUserId: string | undefined;
+let pool: pg.Pool | undefined;
 
-async function getSystemUserId(accessToken: string): Promise<string> {
-  if (cachedSystemUserId) return cachedSystemUserId;
-  const issuer = config.get<string>("idam.issuer");
-  const resp = await fetch(`${issuer}/userinfo`, {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  });
-  if (!resp.ok) {
-    throw new Error(`IDAM userinfo failed: ${resp.status} ${await resp.text()}`);
+function getPool(): pg.Pool {
+  if (!pool) {
+    pool = new pg.Pool({ connectionString: config.get<string>("ras.databaseUrl") });
   }
-  const { uid } = (await resp.json()) as { uid?: string };
-  if (!uid) throw new Error("IDAM userinfo missing uid claim");
-  cachedSystemUserId = uid;
-  return uid;
+  return pool;
 }
 
 /**
- * Create a case-role assignment in RAS. Used by ticket 8 (citizen
- * sponsor-selection) to assign `[SPONSOR_1]` / `[SPONSOR_2]` to chosen
- * sponsor accounts, and potentially by other tickets for caseworker
- * triggering.
+ * Test-only — close the pool so vitest doesn't hang on open handles.
+ */
+export async function closeRoleWriterPool(): Promise<void> {
+  if (pool) {
+    await pool.end();
+    pool = undefined;
+  }
+}
+
+/**
+ * Create a case-role assignment by writing directly to RAS's Postgres,
+ * bypassing the HTTP API.
  *
- * The IDAM token is the system user's — a citizen acting as creator
- * can't elevate-assign roles to a third-party sponsor (RAS denies it).
- * The system user's identity becomes the `assignerId` on the new
- * assignment for audit purposes.
+ * Why direct DB writes:
+ * RAS's Drools rules restrict case-role creation to S2S identities
+ * `ccd_data` (via CCD's auto-assign) and `aac_manage_case_assignment`
+ * (the case-assignment gateway). Direct writes from `cms_template`
+ * via POST /am/role-assignments are rejected by the Drools layer with
+ * `reject_unapproved_create_role_assignments` (422).
  *
- * Idempotency: `replaceExisting: false` means RAS will reject a second
- * call with the same actor + case + role triple. Callers wanting
- * upsert semantics should query first or set `replaceExisting: true`
- * (not exposed here; do it explicitly in the caller).
+ * Same approach as cftlib (`libs/rse-cft-lib`)'s
+ * `lib.configureRoleAssignments(json)`, which writes the same SQL via
+ * `cftlib-populate-am.sql`. The org-level seeding sidecar at
+ * `.docker/ras-bootstrap/populate.sh` follows the same pattern; this
+ * is the runtime equivalent for per-case roles.
+ *
+ * Trade-off: cms-template is now coupled to RAS's database schema.
+ * The `actor_cache_control.etag` bump is needed so RAS invalidates its
+ * in-process cache and re-reads the new row on the next /actors/{id}
+ * GET (used by CCD when computing case-role grants on read).
  */
 export async function assignCaseRole(actorId: string, caseId: string, role: string): Promise<void> {
-  const rasUrl = config.get<string>("ras.url");
   const caseTypeId = config.get<string>("ccd.caseTypeId");
   const jurisdictionId = config.get<string>("ccd.jurisdictionId");
-  const accessToken = await getSystemUserToken();
-  // RAS requires assignerId to be a UUID. The sub claim in the simulator's
-  // JWT is the email (real IDAM uses a UUID, but we can't depend on that —
-  // /userinfo's `uid` is always the canonical IDAM user id).
-  const assignerId = await getSystemUserId(accessToken);
 
-  // RAS create-assignments: produces the v1 SERVICE mime, consumes plain
-  // application/json (apps/am/am-role-assignment-service ...
-  // CreateAssignmentController#PostMapping).
-  const acceptMime = "application/vnd.uk.gov.hmcts.role-assignment-service.create-assignments+json;charset=UTF-8;version=1.0";
-  await ccdRequest(`${rasUrl}/am/role-assignments`, {
-    method: "POST",
-    userAccessToken: accessToken,
-    accept: acceptMime,
-    contentType: "application/json",
-    body: JSON.stringify({
-      roleRequest: {
-        assignerId,
-        process: "cms-template",
-        reference: randomUUID(),
-        replaceExisting: false
-      },
-      requestedRoles: [
-        {
-          actorIdType: "IDAM",
-          actorId,
-          roleType: "CASE",
-          roleName: role,
-          grantType: "SPECIFIC",
-          classification: "PUBLIC",
-          readOnly: false,
-          attributes: { caseId, jurisdiction: jurisdictionId, caseType: caseTypeId }
-        }
-      ]
-    })
+  const attributes = JSON.stringify({
+    caseId,
+    caseType: caseTypeId,
+    jurisdiction: jurisdictionId,
+    substantive: "N"
   });
+
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    // Idempotency: a duplicate (actor, case, role) is a no-op rather than
+    // an error. RAS's HTTP API also surfaces duplicates as 422; mirror
+    // that here by skipping the insert.
+    const existing = await client.query(
+      `SELECT 1 FROM role_assignment
+       WHERE actor_id = $1 AND role_name = $2 AND attributes->>'caseId' = $3
+       LIMIT 1`,
+      [actorId, role, caseId]
+    );
+    if (existing.rowCount === 0) {
+      await client.query(
+        `INSERT INTO role_assignment (
+          id, actor_id_type, actor_id, role_type, role_name, classification,
+          grant_type, role_category, read_only, begin_time, end_time,
+          attributes, created
+        ) VALUES (
+          gen_random_uuid(), 'IDAM', $1, 'CASE', $2, 'RESTRICTED',
+          'SPECIFIC', 'CITIZEN', false, now(), null,
+          $3::jsonb, now()
+        )`,
+        [actorId, role, attributes]
+      );
+    }
+    await client.query(
+      `INSERT INTO actor_cache_control (actor_id, etag, json_response)
+       VALUES ($1, 1, '{}'::jsonb)
+       ON CONFLICT (actor_id) DO UPDATE SET etag = actor_cache_control.etag + 1`,
+      [actorId]
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }

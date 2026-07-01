@@ -3,7 +3,6 @@ import { ccdRequest } from "./http.js";
 
 interface RasAssignment {
   roleName: string;
-  status: string;
   attributes?: { caseId?: string };
 }
 
@@ -54,7 +53,10 @@ export async function resolveRolesForCase(accessToken: string, userId: string, c
     body: JSON.stringify(body)
   });
 
-  const assignments = (resp?.roleAssignmentResponse ?? []).filter((a) => a.status === "LIVE");
+  // The query endpoint only returns LIVE assignments; no status filter
+  // needed (and the response doesn't actually carry a status field on
+  // LIVE rows — the resolver was previously filtering everything out).
+  const assignments = resp?.roleAssignmentResponse ?? [];
 
   if (caseId) {
     return assignments.filter((a) => a.attributes?.caseId === caseId).map((a) => a.roleName);

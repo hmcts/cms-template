@@ -47,13 +47,7 @@ export async function ccdRequest<T>(
     extraHeaders?: Record<string, string>;
   }
 ): Promise<T | undefined> {
-  const {
-    userAccessToken,
-    accept = "application/json",
-    contentType = "application/json",
-    extraHeaders = {},
-    ...rest
-  } = init;
+  const { userAccessToken, accept = "application/json", contentType = "application/json", extraHeaders = {}, ...rest } = init;
   const auth = await buildAuthHeaders(userAccessToken);
 
   const response = await fetch(url, {
@@ -69,7 +63,7 @@ export async function ccdRequest<T>(
 
   if (!response.ok) {
     const body = await response.text();
-    throw new CcdClientError(response.status, response.statusText, body, `${init.method ?? "GET"} ${url} → ${response.status}`);
+    throw new CcdClientError(response.status, response.statusText, body, `${init.method ?? "GET"} ${url} → ${response.status}: ${body}`);
   }
 
   const responseContentType = response.headers.get("content-type");

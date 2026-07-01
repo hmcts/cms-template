@@ -3,12 +3,14 @@ import { resolveRolesForCase } from "./role-resolver.js";
 
 vi.mock("#s2s", () => ({ getS2sToken: vi.fn(async () => "s2s-token") }));
 
+// RAS's /am/role-assignments/query endpoint returns only LIVE rows and
+// doesn't echo a status field on them — verified against the live local
+// stack. We don't filter by status here for that reason.
 const RAS_RESPONSE = {
   roleAssignmentResponse: [
-    { roleName: "[CREATOR]", status: "LIVE", attributes: { caseId: "case-1" } },
-    { roleName: "[SPONSOR_1]", status: "LIVE", attributes: { caseId: "case-2" } },
-    { roleName: "[CREATOR]", status: "EXPIRED", attributes: { caseId: "case-3" } },
-    { roleName: "[SPONSOR_2]", status: "LIVE", attributes: { caseId: "case-1" } }
+    { roleName: "[CREATOR]", attributes: { caseId: "case-1" } },
+    { roleName: "[SPONSOR_1]", attributes: { caseId: "case-2" } },
+    { roleName: "[SPONSOR_2]", attributes: { caseId: "case-1" } }
   ]
 };
 
@@ -58,14 +60,6 @@ describe("resolveRolesForCase", () => {
 
     const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(JSON.parse(init.body).attributes).toEqual({ caseId: ["case-1"] });
-  });
-
-  it("should drop assignments whose status is not LIVE", async () => {
-    mockRasResponse(RAS_RESPONSE);
-
-    const result = await resolveRolesForCase("bearer-token", "user-1");
-
-    expect(result["case-3"]).toBeUndefined();
   });
 
   it("should attach both auth headers", async () => {

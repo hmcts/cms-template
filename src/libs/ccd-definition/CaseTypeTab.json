@@ -1,7 +1,57 @@
 [
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "Channel": "CaseWorker", "TabID": "Summary", "TabLabel": "Summary", "TabDisplayOrder": 1, "CaseFieldID": "caseReferenceShort", "TabFieldDisplayOrder": 1, "UserRole": "" },
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "Channel": "CaseWorker", "TabID": "Summary", "TabLabel": "Summary", "TabDisplayOrder": 1, "CaseFieldID": "firstName", "TabFieldDisplayOrder": 2, "UserRole": "" },
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "Channel": "CaseWorker", "TabID": "Summary", "TabLabel": "Summary", "TabDisplayOrder": 1, "CaseFieldID": "lastName", "TabFieldDisplayOrder": 3, "UserRole": "" },
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "Channel": "CaseWorker", "TabID": "Summary", "TabLabel": "Summary", "TabDisplayOrder": 1, "CaseFieldID": "applicantEmail", "TabFieldDisplayOrder": 4, "UserRole": "" },
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "Channel": "CaseWorker", "TabID": "Summary", "TabLabel": "Summary", "TabDisplayOrder": 1, "CaseFieldID": "dateSubmitted", "TabFieldDisplayOrder": 5, "UserRole": "" }
+  {
+    "LiveFrom": "01/01/2024",
+    "CaseTypeID": "CMS",
+    "Channel": "CaseWorker",
+    "TabID": "Summary",
+    "TabLabel": "Summary",
+    "TabDisplayOrder": 1,
+    "CaseFieldID": "caseReferenceShort",
+    "TabFieldDisplayOrder": 1,
+    "UserRole": ""
+  },
+  {
+    "LiveFrom": "01/01/2024",
+    "CaseTypeID": "CMS",
+    "Channel": "CaseWorker",
+    "TabID": "Summary",
+    "TabLabel": "Summary",
+    "TabDisplayOrder": 1,
+    "CaseFieldID": "firstName",
+    "TabFieldDisplayOrder": 2,
+    "UserRole": ""
+  },
+  {
+    "LiveFrom": "01/01/2024",
+    "CaseTypeID": "CMS",
+    "Channel": "CaseWorker",
+    "TabID": "Summary",
+    "TabLabel": "Summary",
+    "TabDisplayOrder": 1,
+    "CaseFieldID": "lastName",
+    "TabFieldDisplayOrder": 3,
+    "UserRole": ""
+  },
+  {
+    "LiveFrom": "01/01/2024",
+    "CaseTypeID": "CMS",
+    "Channel": "CaseWorker",
+    "TabID": "Summary",
+    "TabLabel": "Summary",
+    "TabDisplayOrder": 1,
+    "CaseFieldID": "applicantEmail",
+    "TabFieldDisplayOrder": 4,
+    "UserRole": ""
+  },
+  {
+    "LiveFrom": "01/01/2024",
+    "CaseTypeID": "CMS",
+    "Channel": "CaseWorker",
+    "TabID": "Summary",
+    "TabLabel": "Summary",
+    "TabDisplayOrder": 1,
+    "CaseFieldID": "dateSubmitted",
+    "TabFieldDisplayOrder": 5,
+    "UserRole": ""
+  }
 ]

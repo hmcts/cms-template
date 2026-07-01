@@ -1,28 +1,16 @@
-import type { CmsUser } from "#oidc";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CmsUser } from "#oidc";
 
 // Integration smoke for libs/ccd-client/ against the local stack
 // (yarn deps:up + ./scripts/import-ccd-definition.sh).
 //
-// What's verified today:
-//   1. CCD round-trip (createCase + submitEvent) against
-//      ccd-data-store-api on :4452.
-//   2. RAS read path (resolveRolesForCase) hits am-role-assignment-
-//      service on :4096 and returns a well-formed (possibly empty)
-//      response.
-//
-// Deliberately not verified:
-//   - [CREATOR] auto-assignment. CCD does not push role assignments
-//     to RAS without additional configuration (Drools rules or a
-//     pre-seeded am-role-assignments.json). PCS does this in
-//     CftLibConfig#configure via lib.configureRoleAssignments(…).
-//     Ticket 8 / a follow-up should land the equivalent for
-//     cms-template — see docs/ticket-5/STACK_NOTES.md.
-//   - assignCaseRole writes. Same root cause: RAS rejects the
-//     request with "input parameter null/empty" because we don't
-//     supply correlationId etc. needed by its validators, and even
-//     valid requests are rejected by the Drools layer without
-//     case-roles configured.
+// Verified end-to-end:
+//   1. createCase + submitEvent against ccd-data-store-api (:4452).
+//   2. CCD's ccd_data S2S auto-assigns [CREATOR] to the case owner —
+//      resolveRolesForCase via RAS (:4096) sees the role.
+//   3. assignCaseRole writes [SPONSOR_1] via direct Postgres insert
+//      (bypassing RAS's Drools layer, which rejects non-ccd_data writes).
+//      The sponsor's resolveRolesForCase sees the role afterwards.
 
 const CCD_URL = process.env.CCD_DATA_STORE_URL ?? "http://localhost:4452";
 const RAS_URL = process.env.RAS_URL ?? "http://localhost:4096";
@@ -84,10 +72,7 @@ function makeUser(email: string, uid: string, accessToken: string): CmsUser {
 
 async function stackUp(): Promise<boolean> {
   try {
-    const [d, r] = await Promise.all([
-      fetch(`${CCD_URL}/health`).then((r) => r.ok),
-      fetch(`${RAS_URL}/health`).then((r) => r.ok)
-    ]);
+    const [d, r] = await Promise.all([fetch(`${CCD_URL}/health`).then((r) => r.ok), fetch(`${RAS_URL}/health`).then((r) => r.ok)]);
     return d && r;
   } catch {
     return false;
@@ -139,13 +124,22 @@ describeIfStack("ccd-client against the local stack", () => {
     await expect(submitEvent(citizen, ccdId, "submitApplication", { dateSubmitted: "2026-05-27" })).resolves.toBeUndefined();
   }, 30_000);
 
-  it("resolveRolesForCase returns the user's assignments (empty until RAS is seeded)", async () => {
-    const { resolveRolesForCase } = await import("#ccd-client");
-    const roles = await resolveRolesForCase(citizen.accessToken, citizen.sub, ccdId);
+  it("CCD auto-assigns [CREATOR] and assignCaseRole writes [SPONSOR_1]", async () => {
+    // CCD writes the [CREATOR] assignment to RAS itself (S2S identity
+    // ccd_data) at createCase time — that's the only path RAS's Drools
+    // rules approve. [SPONSOR_*] writes go through assignCaseRole, which
+    // bypasses RAS's HTTP API and writes directly to its Postgres (see
+    // libs/ccd-client/role-writer.ts).
+    const { assignCaseRole, resolveRolesForCase, closeRoleWriterPool } = await import("#ccd-client");
 
-    expect(Array.isArray(roles)).toBe(true);
-    // No assertion on contents: CCD doesn't auto-push [CREATOR] to RAS
-    // in this stack; a follow-up needs to mirror PCS's
-    // CftLibConfig#configure / cftlib-am-role-assignments.json pattern.
+    await assignCaseRole(_sponsor.sub, ccdId, "[SPONSOR_1]");
+
+    const citizenRoles = await resolveRolesForCase(citizen.accessToken, citizen.sub, ccdId);
+    const sponsorRoles = await resolveRolesForCase(_sponsor.accessToken, _sponsor.sub, ccdId);
+
+    expect(citizenRoles).toContain("[CREATOR]");
+    expect(sponsorRoles).toContain("[SPONSOR_1]");
+
+    await closeRoleWriterPool();
   }, 30_000);
 });

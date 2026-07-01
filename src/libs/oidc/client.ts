@@ -4,7 +4,19 @@ import * as client from "openid-client";
 const SIMULATOR_USERS = [
   { email: "citizen@dev.local", forename: "Alex", surname: "Citizen", password: "password", roles: [{ code: "citizen" }] },
   { email: "recruiter@dev.local", forename: "Riley", surname: "Recruiter", password: "password", roles: [{ code: "caseworker-cms-solicitor" }] },
-  { email: "hr@dev.local", forename: "Harper", surname: "Reviewer", password: "password", roles: [{ code: "caseworker-cms" }] }
+  { email: "hr@dev.local", forename: "Harper", surname: "Reviewer", password: "password", roles: [{ code: "caseworker-cms" }] },
+  // The system user needs caseworker-cms for CCD's case-type authorisation
+  // — RAS reaches back to CCD via Feign when validating case-roles, and the
+  // call uses this user's IDAM token. SIMULATOR_OIDC_USERS_*_ROLES in
+  // docker-compose only accepts one role; /testing-support/accounts supports
+  // a roles array, so we seed here.
+  {
+    email: "cms-template-system@hmcts.net",
+    forename: "System",
+    surname: "User",
+    password: "changeme-local",
+    roles: [{ code: "caseworker-cms" }, { code: "caseworker" }, { code: "caseworker-ras-validation" }]
+  }
 ];
 
 let clientConfig: client.Configuration | undefined;

@@ -83,10 +83,18 @@ services:
       SIMULATOR_OIDC_USERS_2_USERNAME: hr@dev.local
       SIMULATOR_OIDC_USERS_2_PASSWORD: password
       SIMULATOR_OIDC_USERS_2_ROLES: caseworker-cms
-      # System user used by cms-template's assignCaseRole (libs/ccd-client/role-writer.ts)
+      # System user used by RAS (ROLE_ASSIGNMENT_IDAM_ADMIN_USERID) for the
+      # Feign callback from RAS → CCD when validating case-role writes. The
+      # caseworker-cms IDAM role is required so CCD's AuthorisationCaseType
+      # grants the user read access on the CMS case type.
+      #
+      # SIMULATOR_OIDC_USERS_*_ROLES only honours a single role string; the
+      # multi-role version is seeded at app boot via /testing-support/accounts
+      # in libs/oidc/client.ts. The single role here is enough to keep the
+      # simulator happy until app boot has run.
       SIMULATOR_OIDC_USERS_3_USERNAME: cms-template-system@hmcts.net
       SIMULATOR_OIDC_USERS_3_PASSWORD: changeme-local
-      SIMULATOR_OIDC_USERS_3_ROLES: caseworker-cms,caseworker-ras-validation
+      SIMULATOR_OIDC_USERS_3_ROLES: caseworker-cms
       # ccd-definition-store-api requires an IDAM user with `ccd-import` role
       # for POST /import. Used by scripts/import-ccd-definition.sh.
       SIMULATOR_OIDC_USERS_4_USERNAME: ccd-import@dev.local
@@ -246,6 +254,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # One-shot: seed org-level role assignments into RAS Postgres directly,
+  # mirroring cftlib's lib.configureRoleAssignments(json) approach. Runs
+  # after the RAS database is healthy. Case-level [CREATOR] / [SPONSOR_*]
+  # assignments are created at runtime by libs/ccd-client/role-writer.ts.
+  ras-bootstrap:
+    image: postgres:14-alpine
+    depends_on:
+      am-role-assignment-database: { condition: service_healthy }
+    volumes:
+      - ./.docker/ras-bootstrap/populate.sh:/populate.sh:ro
+    entrypoint: ["sh", "/populate.sh"]
+    restart: on-failure
 
   am-role-assignment-service:
     image: hmctspublic.azurecr.io/am/role-assignment-service:latest
