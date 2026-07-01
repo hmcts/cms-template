@@ -32,7 +32,7 @@ describe("getSystemUserToken", () => {
     expect(token).toBe(jwt);
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     // Derived from config.idam.issuer + "/token". See system-user.ts.
-    expect(url).toBe("http://localhost:5062/o/token");
+    expect(url).toBe("http://idam-simulator:5062/o/token");
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ "Content-Type": "application/x-www-form-urlencoded" });
     const params = new URLSearchParams(init.body as URLSearchParams);

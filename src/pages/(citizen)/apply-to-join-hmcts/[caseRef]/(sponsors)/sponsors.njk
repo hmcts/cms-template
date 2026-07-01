@@ -1,0 +1,55 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: back, href: backHref }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors | govukErrorSummary }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+      {% if not hasEnough %}
+        <div class="govuk-inset-text">
+          <h2 class="govuk-heading-m">{{ noneTitle }}</h2>
+          <p class="govuk-body">{{ noneIntro }}</p>
+        </div>
+      {% else %}
+        <p class="govuk-body">{{ intro }}</p>
+
+        {% set selectItems1 = [{ value: "", text: chooseDefault }] %}
+        {% set selectItems2 = [{ value: "", text: chooseDefault }] %}
+        {% for opt in options %}
+          {% set selectItems1 = (selectItems1.push({ value: opt.value, text: opt.text, selected: values.sponsor1 === opt.value }), selectItems1) %}
+          {% set selectItems2 = (selectItems2.push({ value: opt.value, text: opt.text, selected: values.sponsor2 === opt.value }), selectItems2) %}
+        {% endfor %}
+
+        <form method="post" novalidate>
+          {{ govukSelect({
+            id: "sponsor1",
+            name: "sponsor1",
+            label: { text: sponsor1Label },
+            items: selectItems1,
+            errorMessage: { text: errors.sponsor1 } if errors.sponsor1
+          }) }}
+          {{ govukSelect({
+            id: "sponsor2",
+            name: "sponsor2",
+            label: { text: sponsor2Label },
+            items: selectItems2,
+            errorMessage: { text: errors.sponsor2 } if errors.sponsor2
+          }) }}
+          {{ govukButton({ text: save }) }}
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/date-input/macro.njk" import govukDateInput %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: back, href: backHref }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors | govukErrorSummary }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+      <form method="post" novalidate>
+        {{ govukDateInput({
+          id: "from",
+          namePrefix: "from",
+          fieldset: { legend: { text: fromLegend, classes: "govuk-fieldset__legend--m" } },
+          hint: { text: fromHint },
+          errorMessage: { text: errors["from-month"] } if errors["from-month"],
+          items: [
+            { name: "month", classes: "govuk-input--width-2", value: values["from-month"] },
+            { name: "year", classes: "govuk-input--width-4", value: values["from-year"] }
+          ]
+        }) }}
+        {{ govukDateInput({
+          id: "to",
+          namePrefix: "to",
+          fieldset: { legend: { text: toLegend, classes: "govuk-fieldset__legend--m" } },
+          hint: { text: toHint },
+          errorMessage: { text: errors["to-month"] } if errors["to-month"],
+          items: [
+            { name: "month", classes: "govuk-input--width-2", value: values["to-month"] },
+            { name: "year", classes: "govuk-input--width-4", value: values["to-year"] }
+          ]
+        }) }}
+        {{ govukButton({ text: save }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

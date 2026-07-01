@@ -6,6 +6,7 @@ vi.mock("#s2s", () => ({ getS2sToken: vi.fn(async () => "s2s-token-abc") }));
 
 const USER: CmsUser = {
   sub: "user-123",
+  uid: "user-123",
   email: "alex@example.com",
   name: "Alex Citizen",
   userType: "citizen",

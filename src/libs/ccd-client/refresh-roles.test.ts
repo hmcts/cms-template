@@ -7,7 +7,7 @@ vi.mock("./role-resolver.js", () => ({ resolveRolesForCase: resolveMock }));
 
 function makeReq(sessionExtras: Record<string, unknown> = {}): Request {
   const session = {
-    user: { sub: "user-1", accessToken: "bearer-x" },
+    user: { sub: "user-1@dev.local", uid: "user-1", accessToken: "bearer-x" },
     save: vi.fn((cb: (err?: Error) => void) => cb()),
     ...sessionExtras
   };

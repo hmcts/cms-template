@@ -11,6 +11,11 @@ export type UserType = "citizen" | "solicitor" | "caseworker";
 
 export interface CmsUser {
   sub: string;
+  // IDAM uid — a real uuid. The simulator issues the email as `sub` but a
+  // uuid as `uid`; Postgres audit (`app.user_id::uuid`), CCD and RAS all
+  // key on this uuid, so case-access identity uses `uid`, not `sub`.
+  // `sub` remains the XUI expected_sub contract (see xui-bridge).
+  uid: string;
   email: string;
   name: string;
   userType: UserType;

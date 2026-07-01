@@ -1,0 +1,41 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: back, href: backHref }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors | govukErrorSummary }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+      <form method="post" novalidate>
+        {{ govukInput({
+          id: "firstName",
+          name: "firstName",
+          label: { text: firstNameLabel },
+          value: values.firstName,
+          errorMessage: { text: errors.firstName } if errors.firstName,
+          autocomplete: "given-name"
+        }) }}
+        {{ govukInput({
+          id: "lastName",
+          name: "lastName",
+          label: { text: lastNameLabel },
+          value: values.lastName,
+          errorMessage: { text: errors.lastName } if errors.lastName,
+          autocomplete: "family-name"
+        }) }}
+        {{ govukButton({ text: save }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

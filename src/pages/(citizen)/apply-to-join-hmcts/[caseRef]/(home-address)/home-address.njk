@@ -1,0 +1,58 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: back, href: backHref }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors | govukErrorSummary }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+      <form method="post" novalidate>
+        {{ govukInput({
+          id: "line1",
+          name: "line1",
+          label: { text: line1Label },
+          value: values.line1,
+          errorMessage: { text: errors.line1 } if errors.line1,
+          autocomplete: "address-line1"
+        }) }}
+        {{ govukInput({
+          id: "line2",
+          name: "line2",
+          label: { text: line2Label },
+          value: values.line2,
+          autocomplete: "address-line2"
+        }) }}
+        {{ govukInput({
+          id: "town",
+          name: "town",
+          label: { text: townLabel },
+          value: values.town,
+          classes: "govuk-!-width-two-thirds",
+          errorMessage: { text: errors.town } if errors.town,
+          autocomplete: "address-level2"
+        }) }}
+        {{ govukInput({
+          id: "postcode",
+          name: "postcode",
+          label: { text: postcodeLabel },
+          value: values.postcode,
+          classes: "govuk-input--width-10",
+          errorMessage: { text: errors.postcode } if errors.postcode,
+          autocomplete: "postal-code"
+        }) }}
+        {{ govukButton({ text: save }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

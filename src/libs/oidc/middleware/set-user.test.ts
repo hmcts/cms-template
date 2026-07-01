@@ -17,6 +17,7 @@ describe("setUser", () => {
   it("should copy session.user onto req.user", () => {
     const user: CmsUser = {
       sub: "u-citizen-1",
+      uid: "u-citizen-1",
       email: "citizen@dev.local",
       name: "Alex Citizen",
       userType: "citizen",

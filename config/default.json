@@ -23,7 +23,7 @@
     "definitionStoreUrl": "http://localhost:4451"
   },
   "idam": {
-    "issuer": "http://localhost:5062/o",
+    "issuer": "http://idam-simulator:5062/o",
     "clientId": "cms-template",
     "clientSecret": "cms-template-idam-secret",
     "redirectUri": "http://localhost:3209/oauth2-callback",

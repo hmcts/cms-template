@@ -47,6 +47,7 @@ export const GET = async (req: Request, res: Response) => {
 
     const user: CmsUser = {
       sub: claims.sub,
+      uid: typeof userInfo.uid === "string" ? userInfo.uid : claims.sub,
       email: typeof userInfo.email === "string" ? userInfo.email : "",
       name: typeof userInfo.name === "string" ? userInfo.name : ((userInfo.email as string) ?? "Unknown"),
       userType,

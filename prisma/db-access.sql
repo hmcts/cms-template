@@ -47,6 +47,8 @@ CREATE OR REPLACE VIEW application_v AS SELECT
   CASE WHEN role_can_column('application', 'previously_worked_at_hmcts', 'R') THEN previously_worked_at_hmcts END AS previously_worked_at_hmcts,
   CASE WHEN role_can_column('application', 'previous_employment_from', 'R') THEN previous_employment_from END AS previous_employment_from,
   CASE WHEN role_can_column('application', 'previous_employment_to', 'R') THEN previous_employment_to END AS previous_employment_to,
+  CASE WHEN role_can_column('application', 'sponsor1_user_id', 'R') THEN sponsor1_user_id END AS sponsor1_user_id,
+  CASE WHEN role_can_column('application', 'sponsor2_user_id', 'R') THEN sponsor2_user_id END AS sponsor2_user_id,
   date_submitted,
   solicitor_details_id
 FROM application;
@@ -71,6 +73,14 @@ BEGIN
      AND NOT role_can_column('application', 'previous_employment_to', 'U') THEN
     RAISE EXCEPTION 'no write permission on application.previous_employment_to';
   END IF;
+  IF NEW.sponsor1_user_id IS DISTINCT FROM OLD.sponsor1_user_id
+     AND NOT role_can_column('application', 'sponsor1_user_id', 'U') THEN
+    RAISE EXCEPTION 'no write permission on application.sponsor1_user_id';
+  END IF;
+  IF NEW.sponsor2_user_id IS DISTINCT FROM OLD.sponsor2_user_id
+     AND NOT role_can_column('application', 'sponsor2_user_id', 'U') THEN
+    RAISE EXCEPTION 'no write permission on application.sponsor2_user_id';
+  END IF;
   UPDATE application
   SET
     id = NEW.id,
@@ -79,6 +89,8 @@ BEGIN
     previously_worked_at_hmcts = NEW.previously_worked_at_hmcts,
     previous_employment_from = NEW.previous_employment_from,
     previous_employment_to = NEW.previous_employment_to,
+    sponsor1_user_id = NEW.sponsor1_user_id,
+    sponsor2_user_id = NEW.sponsor2_user_id,
     date_submitted = NEW.date_submitted,
     solicitor_details_id = NEW.solicitor_details_id
   WHERE id = OLD.id;
@@ -100,7 +112,11 @@ INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES
   ('application', 'previous_employment_from', 'CREATOR', 'R'),
   ('application', 'previous_employment_from', 'CREATOR', 'U'),
   ('application', 'previous_employment_to', 'CREATOR', 'R'),
-  ('application', 'previous_employment_to', 'CREATOR', 'U');
+  ('application', 'previous_employment_to', 'CREATOR', 'U'),
+  ('application', 'sponsor1_user_id', 'CREATOR', 'R'),
+  ('application', 'sponsor1_user_id', 'CREATOR', 'U'),
+  ('application', 'sponsor2_user_id', 'CREATOR', 'R'),
+  ('application', 'sponsor2_user_id', 'CREATOR', 'U');
 
 -- applicant
 
@@ -127,6 +143,7 @@ CREATE OR REPLACE VIEW applicant_v AS SELECT
   CASE WHEN role_can_column('applicant', 'last_name', 'R') THEN last_name END AS last_name,
   CASE WHEN role_can_column('applicant', 'email', 'R') THEN email END AS email,
   CASE WHEN role_can_column('applicant', 'date_of_birth', 'R') THEN date_of_birth END AS date_of_birth,
+  CASE WHEN role_can_column('applicant', 'user_id', 'R') THEN user_id END AS user_id,
   address_id
 FROM applicant;
 GRANT SELECT, INSERT, UPDATE, DELETE ON applicant_v TO app_user;
@@ -158,6 +175,7 @@ BEGIN
     last_name = NEW.last_name,
     email = NEW.email,
     date_of_birth = NEW.date_of_birth,
+    user_id = NEW.user_id,
     address_id = NEW.address_id
   WHERE id = OLD.id;
   RETURN NEW;
@@ -180,7 +198,8 @@ INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES
   ('applicant', 'email', 'CREATOR', 'R'),
   ('applicant', 'email', 'CREATOR', 'U'),
   ('applicant', 'date_of_birth', 'CREATOR', 'R'),
-  ('applicant', 'date_of_birth', 'CREATOR', 'U');
+  ('applicant', 'date_of_birth', 'CREATOR', 'U'),
+  ('applicant', 'user_id', 'CREATOR', 'R');
 
 -- address
 

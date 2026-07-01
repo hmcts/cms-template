@@ -60,6 +60,7 @@ async function tokenFor(email: string): Promise<string> {
 function makeUser(email: string, uid: string, accessToken: string): CmsUser {
   return {
     sub: uid,
+    uid,
     email,
     name: "Test User",
     userType: "citizen",

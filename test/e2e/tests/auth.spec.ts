@@ -13,13 +13,13 @@ const SUB_BY_EMAIL = {
 
 test("@regression anonymous user hitting a guarded caseworker route lands on IDAM login", async ({ page }) => {
   await page.goto("/caseworker");
-  await expect(page).toHaveURL(/localhost:5062\/login\?/);
+  await expect(page).toHaveURL(/idam-simulator:5062\/login\?/);
   await expect(page.getByRole("heading", { name: /idam/i })).toBeVisible();
 });
 
 test("@regression anonymous user hitting a guarded solicitor route lands on IDAM login", async ({ page }) => {
   await page.goto("/solicitor");
-  await expect(page).toHaveURL(/localhost:5062\/login\?/);
+  await expect(page).toHaveURL(/idam-simulator:5062\/login\?/);
 });
 
 test("@regression citizen can sign in and lands on the application start holding page", async ({ page }) => {
@@ -60,7 +60,7 @@ test("@regression XUI handoff with mismatching expected_sub clears session and b
   await signIn(page, "hr@dev.local");
   await page.goto(`/cases/CMS-1/event/ext:viewCase?expected_sub=${SUB_BY_EMAIL["recruiter@dev.local"]}`);
   // Mismatch → session cleared → /login → IDAM
-  await expect(page).toHaveURL(/localhost:5062\/login\?/);
+  await expect(page).toHaveURL(/idam-simulator:5062\/login\?/);
 });
 
 test("@regression logout chains to IDAM endSession and lands back on /logged-out", async ({ page }) => {

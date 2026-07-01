@@ -15,7 +15,7 @@ export async function refreshAllCaseRoles(req: Request): Promise<void> {
   const user = session.user;
   if (!user) return;
 
-  const byCase = await resolveRolesForCase(user.accessToken, user.sub);
+  const byCase = await resolveRolesForCase(user.accessToken, user.uid);
   session.caseRoles = byCase;
   await saveSession(session);
 }
@@ -35,7 +35,7 @@ export async function refreshCaseRoles(req: Request, caseId: string): Promise<vo
   const user = session.user;
   if (!user) return;
 
-  const roles = await resolveRolesForCase(user.accessToken, user.sub, caseId);
+  const roles = await resolveRolesForCase(user.accessToken, user.uid, caseId);
   session.caseRoles = { ...(session.caseRoles ?? {}), [caseId]: roles };
   await saveSession(session);
 }

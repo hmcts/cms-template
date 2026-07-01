@@ -63,6 +63,11 @@ model Application {
   /// @access CREATOR:CRU
   previousEmploymentTo    DateTime? @map("previous_employment_to") @db.Date
 
+  /// @access CREATOR:CRU
+  sponsor1UserId String? @map("sponsor1_user_id")
+  /// @access CREATOR:CRU
+  sponsor2UserId String? @map("sponsor2_user_id")
+
   dateSubmitted      DateTime?         @map("date_submitted")
   solicitorDetailsId String?           @unique @map("solicitor_details_id") @db.Uuid
   solicitorDetails   SolicitorDetails? @relation(fields: [solicitorDetailsId], references: [id])
@@ -85,6 +90,12 @@ model Applicant {
   email       String?
   /// @access CREATOR:CRU
   dateOfBirth DateTime? @map("date_of_birth") @db.Date
+
+  /// IDAM uid of the person this case belongs to. Written once at
+  /// createCase time; needed so sponsors are discoverable/assignable and
+  /// so a citizen's own draft can be found on the start page.
+  /// @access CREATOR:CR
+  userId String? @map("user_id")
 
   addressId String?  @unique @map("address_id") @db.Uuid
   address   Address? @relation(fields: [addressId], references: [id])

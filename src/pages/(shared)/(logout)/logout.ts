@@ -37,8 +37,10 @@ function buildEndSessionUrl(callback: string, idToken: string | undefined): stri
 }
 
 function simulatorMode(): boolean {
+  // The local rse-idam-simulator serves plain http (localhost or the
+  // docker-network name idam-simulator); real IDAM is always https.
   const issuer = new URL(config.get<string>("idam.issuer"));
-  return issuer.protocol === "http:" && issuer.hostname === "localhost";
+  return issuer.protocol === "http:";
 }
 
 function currentOrigin(req: Request): string {

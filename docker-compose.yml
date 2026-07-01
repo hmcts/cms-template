@@ -57,11 +57,13 @@ services:
     image: hmctspublic.azurecr.io/hmcts/rse/rse-idam-simulator:latest
     ports: ["5062:5062"]
     environment:
-      # JWT iss claim — what callers see baked into bearer tokens. We set it to
-      # the host-side URL because cms-template (on the host) and the browser
-      # are the consumers of the JWT. CCD's inbound JWT validation accepts
-      # tokens regardless of iss claim mismatch (it uses the JWKS for sig).
-      SIMULATOR_JWT_ISSUER: http://localhost:5062/o
+      # JWT iss claim — must match the `issuer` the simulator advertises in
+      # its discovery doc, otherwise openid-client rejects the authorization
+      # response (`iss` mismatch). This image advertises idam-simulator:5062
+      # to all callers, so the app + browser resolve idam-simulator via an
+      # /etc/hosts alias to 127.0.0.1. CCD's inbound validation uses the JWKS
+      # for signature and tolerates the iss host.
+      SIMULATOR_JWT_ISSUER: http://idam-simulator:5062/o
       # The simulator's getOpenIdConfig endpoint returns different `issuer`
       # values based on the caller's network. In-network callers (CCD in
       # docker) see http://idam-simulator:5062/o; out-of-network callers

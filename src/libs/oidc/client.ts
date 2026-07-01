@@ -35,9 +35,12 @@ export async function setupOidcClient(): Promise<client.Configuration> {
   const clientId = config.get<string>("idam.clientId");
   const clientSecret = config.get<string>("idam.clientSecret");
 
-  // The simulator runs over plain http on localhost; openid-client refuses
-  // non-https discovery by default.
-  const isLocalSimulator = issuer.protocol === "http:" && issuer.hostname === "localhost";
+  // The simulator runs over plain http; openid-client refuses non-https
+  // discovery by default. Detect it by protocol rather than a specific
+  // hostname — locally the discovered issuer can be `localhost` or the
+  // docker-network name `idam-simulator` depending on how the simulator
+  // resolves the caller's network.
+  const isLocalSimulator = issuer.protocol === "http:";
   const discoveryOptions = isLocalSimulator ? { execute: [client.allowInsecureRequests] } : undefined;
 
   clientConfig = await client.discovery(issuer, clientId, clientSecret, undefined, discoveryOptions);
