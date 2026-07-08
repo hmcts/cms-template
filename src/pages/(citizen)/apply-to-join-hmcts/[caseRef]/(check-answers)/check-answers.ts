@@ -1,7 +1,6 @@
 import type { Response } from "express";
 import {
-  type Applicant,
-  type Application,
+  type ApplicantWithAddress,
   ApplicationSyncError,
   isApplicationComplete,
   loadApplicant,
@@ -10,7 +9,7 @@ import {
   submitApplication
 } from "#application";
 import { requireRole } from "#oidc";
-import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { type Application, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 
 const en = {
   title: "Check your answers before submitting your application",
@@ -94,15 +93,15 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/confirmation`);
 };
 
-async function render(req: RequestWithCaseState, res: Response, applicant: Applicant, application: Application): Promise<void> {
+async function render(req: RequestWithCaseState, res: Response, applicant: ApplicantWithAddress, application: Application): Promise<void> {
   const sponsorNames = await resolveSponsorNames([application.sponsor1UserId, application.sponsor2UserId]);
   res.render("check-answers", {
     en,
     cy,
     applicant,
     application,
-    sponsor1Name: application.sponsor1UserId ? sponsorNames[application.sponsor1UserId] : undefined,
-    sponsor2Name: application.sponsor2UserId ? sponsorNames[application.sponsor2UserId] : undefined,
+    sponsor1Name: sponsorNames[application.sponsor1UserId ?? ""],
+    sponsor2Name: sponsorNames[application.sponsor2UserId ?? ""],
     complete: isApplicationComplete(applicant, application),
     base: `/apply-to-join-hmcts/${req.params.caseRef}`
   });

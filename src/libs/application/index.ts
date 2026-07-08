@@ -1,6 +1,5 @@
 export {
-  type Applicant,
-  type Application,
+  type ApplicantWithAddress,
   ApplicationNotReadyError,
   ApplicationSyncError,
   isApplicationComplete,

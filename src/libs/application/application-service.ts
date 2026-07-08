@@ -1,53 +1,31 @@
 import { assignCaseRole, type CcdCaseViewData, submitEvent } from "#ccd-client";
 import type { CmsUser } from "#oidc";
-import type { ScopedClient } from "#prisma-client";
-import type { Prisma } from "../prisma-client/generated/client.js";
+import type { Address, Applicant, Application, ScopedClient } from "#prisma-client";
 
-// Prisma is the source of truth for these shapes — no hand-written mirrors.
-const applicantSelect = {
-  firstName: true,
-  lastName: true,
-  dateOfBirth: true,
-  address: { select: { line1: true, line2: true, town: true, postcode: true } }
-} satisfies Prisma.ApplicantSelect;
-
-const applicationSelect = {
-  previouslyWorkedAtHmcts: true,
-  previousEmploymentFrom: true,
-  previousEmploymentTo: true,
-  experience: true,
-  sponsor1UserId: true,
-  sponsor2UserId: true
-} satisfies Prisma.ApplicationSelect;
-
-export type Applicant = Prisma.ApplicantGetPayload<{ select: typeof applicantSelect }>;
-export type Application = Prisma.ApplicationGetPayload<{ select: typeof applicationSelect }>;
+/** An `Applicant` with its `address` relation loaded (see `loadApplicant`). */
+export type ApplicantWithAddress = Applicant & { address: Address | null };
 
 /** The applicant's personal details for this case (RLS-scoped `req.db`). */
-export function loadApplicant(db: ScopedClient): Promise<Applicant | null> {
-  return db.applicant.findFirst({ select: applicantSelect });
+export function loadApplicant(db: ScopedClient): Promise<ApplicantWithAddress | null> {
+  return db.applicant.findFirst({ include: { address: true } });
 }
 
 /** The application answers + chosen sponsors for this case (RLS-scoped `req.db`). */
 export function loadApplication(db: ScopedClient): Promise<Application | null> {
-  return db.application.findFirst({ select: applicationSelect });
+  return db.application.findFirst();
 }
 
 /** Every required answer is present (employment dates only when previously-worked is Yes). */
-export function isApplicationComplete(applicant: Applicant | null, application: Application | null): boolean {
-  if (!applicant || !application) {
-    return false;
-  }
-
-  const nameOk = !!applicant.firstName && !!applicant.lastName;
-  const dobOk = !!applicant.dateOfBirth;
-  const addressOk = !!applicant.address?.line1 && !!applicant.address?.town && !!applicant.address?.postcode;
+export function isApplicationComplete(applicant: ApplicantWithAddress, application: Application): boolean {
+  const nameOk = applicant.firstName && applicant.lastName;
+  const dobOk = applicant.dateOfBirth;
+  const addressOk = applicant.address?.line1 && applicant.address?.town && applicant.address?.postcode;
   const worked = application.previouslyWorkedAtHmcts;
-  const employmentOk = worked === false || (worked === true && !!application.previousEmploymentFrom && !!application.previousEmploymentTo);
-  const experienceOk = !!application.experience;
-  const sponsorsOk = !!application.sponsor1UserId && !!application.sponsor2UserId;
+  const employmentOk = worked === false || (worked === true && application.previousEmploymentFrom && application.previousEmploymentTo);
+  const experienceOk = application.experience;
+  const sponsorsOk = application.sponsor1UserId && !!application.sponsor2UserId;
 
-  return nameOk && dobOk && addressOk && employmentOk && experienceOk && sponsorsOk;
+  return !!(nameOk && dobOk && addressOk && employmentOk && experienceOk && sponsorsOk);
 }
 
 export class ApplicationNotReadyError extends Error {}
@@ -95,12 +73,12 @@ export async function submitApplication(user: CmsUser, db: ScopedClient, caseId:
     db.case.findFirst({ select: { reference: true, ccdView: { select: { ccdRef: true } } } })
   ]);
 
-  if (!isApplicationComplete(applicant, application) || !caseRow?.ccdView?.ccdRef) {
+  if (!applicant || !application || !caseRow?.ccdView?.ccdRef || !isApplicationComplete(applicant, application)) {
     throw new ApplicationNotReadyError("application is not complete");
   }
   const ccdRef = caseRow.ccdView.ccdRef;
-  const { firstName, lastName } = applicant as Applicant;
-  const { sponsor1UserId, sponsor2UserId } = application as Application;
+  const { firstName, lastName } = applicant;
+  const { sponsor1UserId, sponsor2UserId } = application;
   const dateSubmitted = new Date();
 
   await db.$transaction([

@@ -4,17 +4,18 @@ const submitEvent = vi.hoisted(() => vi.fn());
 const assignCaseRole = vi.hoisted(() => vi.fn());
 vi.mock("#ccd-client", () => ({ submitEvent, assignCaseRole }));
 
-import type { Applicant, Application } from "./application-service.js";
+import type { Application } from "#prisma-client";
+import type { ApplicantWithAddress } from "./application-service.js";
 import { ApplicationNotReadyError, ApplicationSyncError, isApplicationComplete, submitApplication } from "./application-service.js";
 
-function applicant(overrides: Partial<Applicant> = {}): Applicant {
+function applicant(overrides: Partial<ApplicantWithAddress> = {}): ApplicantWithAddress {
   return {
     firstName: "Alex",
     lastName: "Citizen",
     dateOfBirth: new Date("1990-03-14"),
     address: { line1: "1 St", line2: null, town: "Town", postcode: "SW1A 1AA" },
     ...overrides
-  } as Applicant;
+  } as ApplicantWithAddress;
 }
 
 function application(overrides: Partial<Application> = {}): Application {
@@ -30,7 +31,7 @@ function application(overrides: Partial<Application> = {}): Application {
 }
 
 // Stub db: submitApplication loads applicant/application/case, then writes.
-function mockDb(over: { applicant?: Applicant | null; application?: Application | null; ccdRef?: string | null } = {}) {
+function mockDb(over: { applicant?: ApplicantWithAddress | null; application?: Application | null; ccdRef?: string | null } = {}) {
   const $transaction = vi.fn().mockResolvedValue([]);
   return {
     applicant: { findFirst: vi.fn().mockResolvedValue("applicant" in over ? over.applicant : applicant()) },
@@ -65,11 +66,6 @@ describe("isApplicationComplete", () => {
     expect(isApplicationComplete(applicant({ firstName: null }), application())).toBe(false);
     expect(isApplicationComplete(applicant(), application({ sponsor2UserId: null }))).toBe(false);
   });
-
-  it("should be false when either side is absent", () => {
-    expect(isApplicationComplete(null, application())).toBe(false);
-    expect(isApplicationComplete(applicant(), null)).toBe(false);
-  });
 });
 
 describe("submitApplication", () => {
@@ -92,6 +88,14 @@ describe("submitApplication", () => {
 
   it("should throw ApplicationNotReadyError (before any write) when incomplete", async () => {
     const db = mockDb({ application: application({ sponsor1UserId: null, sponsor2UserId: null }) });
+
+    await expect(submitApplication(user, db, "case-uuid")).rejects.toBeInstanceOf(ApplicationNotReadyError);
+    expect(tx(db)).not.toHaveBeenCalled();
+    expect(submitEvent).not.toHaveBeenCalled();
+  });
+
+  it("should throw ApplicationNotReadyError when the applicant or application row is missing", async () => {
+    const db = mockDb({ applicant: null });
 
     await expect(submitApplication(user, db, "case-uuid")).rejects.toBeInstanceOf(ApplicationNotReadyError);
     expect(tx(db)).not.toHaveBeenCalled();
