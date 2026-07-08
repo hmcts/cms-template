@@ -4,11 +4,7 @@ import { prismaClient, type RequestWithCaseState, requireCaseState } from "#pris
 import { cy, en } from "./confirmation.i18n.js";
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
-  const caseRow = await req.db.case.findFirst({ select: { reference: true } });
-  if (!caseRow) {
-    return res.status(404).end();
-  }
-  res.render("confirmation", { en, cy, reference: caseRow.reference });
+  res.render("confirmation", { en, cy, reference: req.caseRef });
 };
 
 export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("AWAITING_SPONSOR"), getHandler];

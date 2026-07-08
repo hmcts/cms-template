@@ -66,15 +66,21 @@ function readCaseRef(req: Request): string | undefined {
 
 declare module "express-serve-static-core" {
   interface Request {
+    // The case reference read off `req.params.caseRef` and confirmed to
+    // exist by requireCaseState — set alongside caseState so handlers
+    // don't need to re-read req.params or re-query the case row for it.
+    caseRef?: string;
     caseState?: CaseState;
   }
 }
 
 /**
- * `req.caseState` narrowed to non-optional, on top of `RequestWithDb`. Type
- * page handlers against this once mounted after `requireCaseState(...)` —
- * the narrowest and most common tier for a guarded page handler.
+ * `req.caseRef` / `req.caseState` narrowed to non-optional, on top of
+ * `RequestWithDb`. Type page handlers against this once mounted after
+ * `requireCaseState(...)` — the narrowest and most common tier for a
+ * guarded page handler.
  */
 export interface RequestWithCaseState extends RequestWithDb {
+  caseRef: string;
   caseState: CaseState;
 }

@@ -57,6 +57,18 @@ describe("requireCaseState", () => {
     expect(next).toHaveBeenCalledOnce();
     expect(res.status).not.toHaveBeenCalled();
   });
+
+  it("should set req.caseRef and req.caseState so downstream handlers don't re-query", async () => {
+    const findUnique = vi.fn().mockResolvedValue({ state: "DRAFT", reference: "CMS-1" });
+    const req = makeReq("CMS-1", findUnique);
+    const res = makeRes();
+    const next = vi.fn() as unknown as NextFunction;
+
+    await requireCaseState("DRAFT")(req, res, next);
+
+    expect(req.caseRef).toBe("CMS-1");
+    expect(req.caseState).toBe("DRAFT");
+  });
 });
 
 function makeReq(caseRef: string, findUnique: ReturnType<typeof vi.fn>): Request {
