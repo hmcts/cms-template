@@ -726,16 +726,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts-cft/express-govuk-starter@npm:0.1.5":
-  version: 0.1.5
-  resolution: "@hmcts-cft/express-govuk-starter@npm:0.1.5"
+"@hmcts-cft/express-govuk-starter@npm:0.1.6":
+  version: 0.1.6
+  resolution: "@hmcts-cft/express-govuk-starter@npm:0.1.6"
   peerDependencies:
     "@hmcts/cookie-manager": ^1.1.0
     express: ^5.1.0
     govuk-frontend: ^6.0.0
     helmet: ^8.0.0
     nunjucks: ^3.2.4
-  checksum: 10c0/ce82f08cf20545441cbb31f4890b84238c8a142387ecfca9d84c842d85e8f336369f9f97048a72f76fcc53bd163e344c0a834ae77779b37af4cf260b72c0d3ff
+  checksum: 10c0/b882f4160ddc50e3ec62d3edb4e42dcf6e12ffbd306e81fbb0119aa8a08a6a624547bb6c447b6c5e8b2bfae8da8c7d88793bb7455700eec5e39a9d1a5392b679
   languageName: node
   linkType: hard
 
@@ -3190,7 +3190,7 @@ __metadata:
     "@biomejs/biome": "npm:2.4.15"
     "@hmcts-cft/cft-ui-component-lib": "npm:0.1.0-alpha.4"
     "@hmcts-cft/cloud-native-platform": "npm:2.0.0"
-    "@hmcts-cft/express-govuk-starter": "npm:0.1.5"
+    "@hmcts-cft/express-govuk-starter": "npm:0.1.6"
     "@hmcts-cft/express-session-redis": "npm:0.1.0"
     "@hmcts-cft/prisma-db-access-generator": "portal:./src/libs/prisma-db-access-generator"
     "@hmcts-cft/simple-router": "npm:2.0.0"

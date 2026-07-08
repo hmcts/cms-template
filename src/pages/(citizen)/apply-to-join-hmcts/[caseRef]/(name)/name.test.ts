@@ -45,4 +45,16 @@ describe("name submit", () => {
       expect.objectContaining({ errors: expect.objectContaining({ firstName: expect.any(String), lastName: expect.any(String) }) })
     );
   });
+
+  it("should interpolate the max length into the too-long error message", async () => {
+    const { req, res } = mockReqRes({ firstName: "a".repeat(101), lastName: "Citizen" });
+
+    await submit(req, res);
+
+    expect(update).not.toHaveBeenCalled();
+    expect(res.render).toHaveBeenCalledWith(
+      "name",
+      expect.objectContaining({ errors: expect.objectContaining({ firstName: "First name must be 100 characters or fewer" }) })
+    );
+  });
 });
