@@ -9,6 +9,7 @@ import express from "express";
 import { setUser, setupOidcClient } from "#oidc";
 import { configurePrismaClient } from "#prisma-client";
 import { validateExpectedSub } from "#xui-bridge";
+import { translateErrors } from "#zod-validation";
 import { configureCftUiComponentLib } from "./middleware/cft-ui-component-lib.js";
 import { configureRedis } from "./middleware/redis.js";
 
@@ -74,6 +75,7 @@ export async function createApp(): Promise<Express> {
 
   app.use(setUser());
   app.use(validateExpectedSub());
+  app.use(translateErrors());
   configureCftUiComponentLib(app);
 
   app.use(await createSimpleRouter({ path: path.join(__dirname, "pages") }));

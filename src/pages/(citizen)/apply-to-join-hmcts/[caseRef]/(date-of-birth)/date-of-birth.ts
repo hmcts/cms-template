@@ -16,8 +16,7 @@ const getHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
-  const t = (res.locals.locale === "cy" ? cy : en).errors;
-  const result = parseDob(req.body, t);
+  const result = parseDob(req.body);
   if ("error" in result) {
     return render(req, res, req.body, { "dob-day": result.error });
   }
@@ -25,36 +24,37 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
 
-function parseDob(body: Record<string, unknown>, t: typeof en.errors): { date: Date } | { error: string } {
+// Returns a content key on failure; translateErrors resolves it at render time.
+function parseDob(body: Record<string, unknown>): { date: Date } | { error: string } {
   const day = String(body["dob-day"] ?? "").trim();
   const month = String(body["dob-month"] ?? "").trim();
   const year = String(body["dob-year"] ?? "").trim();
   if (!day && !month && !year) {
-    return { error: t.required };
+    return { error: "required" };
   }
 
   const parts = z
     .object({ day: z.coerce.number().int().min(1).max(31), month: z.coerce.number().int().min(1).max(12), year: z.coerce.number().int().min(1900).max(9999) })
     .safeParse({ day, month, year });
   if (!parts.success) {
-    return { error: t.invalid };
+    return { error: "invalid" };
   }
 
   const { day: d, month: m, year: y } = parts.data;
   const date = new Date(Date.UTC(y, m - 1, d));
   // Reject overflow (e.g. 31 Feb rolls to March).
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) {
-    return { error: t.invalid };
+    return { error: "invalid" };
   }
 
   const now = new Date();
   if (date.getTime() >= now.getTime()) {
-    return { error: t.future };
+    return { error: "future" };
   }
 
   const sixteenthBirthday = new Date(Date.UTC(y + MIN_AGE, m - 1, d));
   if (sixteenthBirthday.getTime() > now.getTime()) {
-    return { error: t.tooYoung };
+    return { error: "tooYoung" };
   }
 
   return { date };

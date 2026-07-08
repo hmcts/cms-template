@@ -8,10 +8,10 @@ const BACK = "previous-employment";
 const NEXT = "sponsors";
 const MAX = 2000;
 
-const schema = (t: typeof en.errors) =>
-  z.object({
-    experience: z.string().trim().min(1, t.required).min(10, t.tooShort).max(MAX, t.tooLong)
-  });
+// Messages are content keys resolved against the page content at render time.
+const schema = z.object({
+  experience: z.string().trim().min(1, "required").min(10, "tooShort").max(MAX, "tooLong")
+});
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
   const application = await req.db.application.findFirst({ select: { experience: true } });
@@ -19,10 +19,9 @@ const getHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
-  const t = (res.locals.locale === "cy" ? cy : en).errors;
-  const parsed = schema(t).safeParse(req.body);
+  const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    return render(req, res, req.body, { experience: parsed.error.issues[0]?.message ?? t.required });
+    return render(req, res, req.body, { experience: parsed.error.issues[0]?.message ?? "required" });
   }
   await req.db.application.update({ where: { caseId: req.caseId }, data: { experience: parsed.data.experience } });
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);

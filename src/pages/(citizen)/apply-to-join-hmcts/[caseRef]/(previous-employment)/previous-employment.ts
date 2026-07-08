@@ -6,7 +6,8 @@ import { cy, en } from "./previous-employment.i18n.js";
 
 const BACK = "home-address";
 
-const schema = (t: typeof en.errors) => z.object({ previouslyWorked: z.enum(["yes", "no"], { message: t.required }) });
+// The message is a content key resolved against the page content at render time.
+const schema = z.object({ previouslyWorked: z.enum(["yes", "no"], { message: "required" }) });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
   const application = await req.db.application.findFirst({ select: { previouslyWorkedAtHmcts: true } });
@@ -15,10 +16,9 @@ const getHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
-  const t = (res.locals.locale === "cy" ? cy : en).errors;
-  const parsed = schema(t).safeParse(req.body);
+  const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    return render(req, res, req.body, { previouslyWorked: t.required });
+    return render(req, res, req.body, { previouslyWorked: "required" });
   }
 
   if (parsed.data.previouslyWorked === "yes") {

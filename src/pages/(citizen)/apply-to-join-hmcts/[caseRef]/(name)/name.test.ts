@@ -46,15 +46,12 @@ describe("name submit", () => {
     );
   });
 
-  it("should interpolate the max length into the too-long error message", async () => {
+  it("should emit the content key for the too-long error (resolved to a message at render time)", async () => {
     const { req, res } = mockReqRes({ firstName: "a".repeat(101), lastName: "Citizen" });
 
     await submit(req, res);
 
     expect(update).not.toHaveBeenCalled();
-    expect(res.render).toHaveBeenCalledWith(
-      "name",
-      expect.objectContaining({ errors: expect.objectContaining({ firstName: "First name must be 100 characters or fewer" }) })
-    );
+    expect(res.render).toHaveBeenCalledWith("name", expect.objectContaining({ errors: expect.objectContaining({ firstName: "firstNameTooLong" }) }));
   });
 });
