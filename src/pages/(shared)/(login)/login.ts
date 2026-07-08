@@ -38,20 +38,32 @@ export const GET = async (req: Request, res: Response) => {
   const authorizeUrl = client.buildAuthorizationUrl(oidc, parameters);
 
   session.save((err) => {
-    if (err) return res.status(500).send("Failed to start authentication");
+    if (err) {
+      return res.status(500).send("Failed to start authentication");
+    }
     res.redirect(302, authorizeUrl.href);
   });
 };
 
 export function isSafeReturnTo(value: string | undefined): value is string {
-  if (typeof value !== "string" || value.length === 0) return false;
-  if (!value.startsWith("/")) return false;
-  if (value.startsWith("//")) return false;
-  if (value.startsWith("/\\")) return false;
+  if (typeof value !== "string" || value.length === 0) {
+    return false;
+  }
+  if (!value.startsWith("/")) {
+    return false;
+  }
+  if (value.startsWith("//")) {
+    return false;
+  }
+  if (value.startsWith("/\\")) {
+    return false;
+  }
   return true;
 }
 
 function stringParam(value: unknown): string | undefined {
-  if (typeof value === "string" && value.length > 0) return value;
+  if (typeof value === "string" && value.length > 0) {
+    return value;
+  }
   return undefined;
 }

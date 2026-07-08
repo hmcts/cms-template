@@ -52,7 +52,9 @@ async function tokenFor(email: string): Promise<string> {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body
   });
-  if (!resp.ok) throw new Error(`Token for ${email} failed: ${resp.status} ${await resp.text()}`);
+  if (!resp.ok) {
+    throw new Error(`Token for ${email} failed: ${resp.status} ${await resp.text()}`);
+  }
   const json = (await resp.json()) as { access_token: string };
   return json.access_token;
 }
@@ -108,7 +110,9 @@ describeIfStack("ccd-client against the local stack", () => {
   }, 30_000);
 
   afterAll(() => {
-    if (ccdId) console.log(`Created CCD case: ${ccdId}`);
+    if (ccdId) {
+      console.log(`Created CCD case: ${ccdId}`);
+    }
   });
 
   it("creates a CCD case and returns caseRef + ccdId", async () => {

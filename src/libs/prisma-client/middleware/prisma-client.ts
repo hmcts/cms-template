@@ -1,5 +1,5 @@
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
-import type { CmsSession } from "#oidc";
+import type { AuthenticatedRequest, CmsSession } from "#oidc";
 import { type ScopedClient, withCase } from "../db-client.js";
 import { type PrismaClient, prisma } from "../prisma.js";
 
@@ -14,19 +14,6 @@ declare module "express-serve-static-core" {
   interface Locals {
     unscopedDb: PrismaClient;
   }
-}
-
-/**
- * Narrow `req.db` / `req.caseId` to non-null. Safe to call in any handler
- * mounted after `prismaClient()` on a `:caseRef` route — the guard chain
- * (requireRole → prismaClient → requireCaseState) guarantees both are set by
- * the time a page handler runs. Throws otherwise (a routing/wiring bug).
- */
-export function scopedDb(req: Request): { db: ScopedClient; caseId: string } {
-  if (!req.db || !req.caseId) {
-    throw new Error("scopedDb() requires prismaClient() to have run on a :caseRef route");
-  }
-  return { db: req.db, caseId: req.caseId };
 }
 
 /**
@@ -98,4 +85,15 @@ export function prismaClient(): RequestHandler {
       next(err);
     }
   };
+}
+
+/**
+ * `req.db` / `req.caseId` narrowed to non-optional. Type page handlers
+ * against this (or `RequestWithCaseState` from `require-case-state.js`)
+ * once mounted after `prismaClient()` in the guard array. Not compiler-
+ * verified against the array itself — see `AuthenticatedRequest` for why.
+ */
+export interface RequestWithDb extends AuthenticatedRequest {
+  db: ScopedClient;
+  caseId: string;
 }

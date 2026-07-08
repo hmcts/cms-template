@@ -1,7 +1,9 @@
 import type { ParsedModel } from "./parse-annotations.js";
 
 export function emitPolicies(model: ParsedModel): string {
-  if (!model.caseScoped) return "";
+  if (!model.caseScoped) {
+    return "";
+  }
 
   const t = model.tableName;
   const scopeExpr = `${model.caseScoped.scopeColumn} = app_case()`;
@@ -23,6 +25,8 @@ export function emitPolicies(model: ParsedModel): string {
 }
 
 export function emitGrants(model: ParsedModel): string {
-  if (!model.caseScoped) return "";
+  if (!model.caseScoped) {
+    return "";
+  }
   return `GRANT SELECT, INSERT, UPDATE, DELETE ON ${model.tableName} TO app_user;`;
 }

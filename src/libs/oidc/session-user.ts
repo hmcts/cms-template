@@ -1,9 +1,16 @@
+import type { Request } from "express";
 import type { Session } from "express-session";
 
 export function deriveUserType(idamRoles: string[]): UserType {
-  if (idamRoles.includes("caseworker-cms-solicitor")) return "solicitor";
-  if (idamRoles.includes("caseworker-cms")) return "caseworker";
-  if (idamRoles.includes("citizen")) return "citizen";
+  if (idamRoles.includes("caseworker-cms-solicitor")) {
+    return "solicitor";
+  }
+  if (idamRoles.includes("caseworker-cms")) {
+    return "caseworker";
+  }
+  if (idamRoles.includes("citizen")) {
+    return "citizen";
+  }
   throw new Error(`Unsupported IDAM role list: ${JSON.stringify(idamRoles)}`);
 }
 
@@ -37,4 +44,16 @@ export interface CmsSession extends Session {
   // refreshAllCaseRoles() and after writes by refreshCaseRoles().
   // Read by prismaClient() — no RAS call per request.
   caseRoles?: Record<string, string[]>;
+}
+
+/**
+ * `req.user` narrowed to non-optional. Type page handlers against this (or
+ * `RequestWithDb`/`RequestWithCaseState` from `#prisma-client`) once mounted
+ * after `requireRole()` in the guard array, so `req.user` reads without an
+ * `undefined` check. This narrowing isn't verified by the compiler — it
+ * documents the guard-array contract; getting the array right is still on
+ * the developer, same as ordering `requireRole` before `prismaClient` today.
+ */
+export interface AuthenticatedRequest extends Request {
+  user: CmsUser;
 }

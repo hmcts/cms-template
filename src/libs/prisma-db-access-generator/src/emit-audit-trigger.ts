@@ -1,7 +1,9 @@
 import type { ParsedModel } from "./parse-annotations.js";
 
 export function emitAuditTrigger(model: ParsedModel): string {
-  if (!model.caseScoped || model.auditTriggerSkip) return "";
+  if (!model.caseScoped || model.auditTriggerSkip) {
+    return "";
+  }
   const t = model.tableName;
   return [
     `DROP TRIGGER IF EXISTS audit_${t} ON ${t};`,

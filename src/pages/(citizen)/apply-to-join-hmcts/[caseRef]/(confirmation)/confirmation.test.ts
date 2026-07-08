@@ -5,8 +5,7 @@ const findFirst = vi.hoisted(() => vi.fn());
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {},
-  scopedDb: () => ({ db: { case: { findFirst } }, caseId: "case-uuid" })
+  requireCaseState: () => () => {}
 }));
 
 import { GET } from "./confirmation.js";
@@ -14,7 +13,7 @@ import { GET } from "./confirmation.js";
 const handler = GET[GET.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run() {
-  const req = { params: { caseRef: "CMS-1" } } as unknown as Request;
+  const req = { params: { caseRef: "CMS-1" }, db: { case: { findFirst } }, caseId: "case-uuid" } as unknown as Request;
   const res = { locals: { locale: "en" }, render: vi.fn(), status: vi.fn().mockReturnThis(), end: vi.fn() } as unknown as Response;
   return { req, res };
 }

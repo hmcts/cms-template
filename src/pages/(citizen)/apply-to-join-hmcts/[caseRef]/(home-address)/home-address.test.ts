@@ -6,8 +6,7 @@ const address = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn() }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {},
-  scopedDb: () => ({ db: { applicant, address }, caseId: "case-uuid" })
+  requireCaseState: () => () => {}
 }));
 
 import { POST } from "./home-address.js";
@@ -15,7 +14,7 @@ import { POST } from "./home-address.js";
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run(body: Record<string, unknown>) {
-  const req = { body, params: { caseRef: "CMS-1" } } as unknown as Request;
+  const req = { body, params: { caseRef: "CMS-1" }, db: { applicant, address }, caseId: "case-uuid" } as unknown as Request;
   const res = { locals: { locale: "en" }, redirect: vi.fn(), render: vi.fn() } as unknown as Response;
   return { req, res };
 }

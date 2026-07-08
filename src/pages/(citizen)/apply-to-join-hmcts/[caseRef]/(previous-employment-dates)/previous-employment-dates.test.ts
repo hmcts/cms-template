@@ -6,8 +6,7 @@ const findFirst = vi.hoisted(() => vi.fn());
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {},
-  scopedDb: () => ({ db: { application: { update, findFirst } }, caseId: "case-uuid" })
+  requireCaseState: () => () => {}
 }));
 
 import { GET, POST } from "./previous-employment-dates.js";
@@ -16,7 +15,7 @@ const handler = GET[GET.length - 1] as (req: Request, res: Response) => Promise<
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run(body: Record<string, unknown> = {}) {
-  const req = { body, params: { caseRef: "CMS-1" } } as unknown as Request;
+  const req = { body, params: { caseRef: "CMS-1" }, db: { application: { update, findFirst } }, caseId: "case-uuid" } as unknown as Request;
   const res = { locals: { locale: "en" }, redirect: vi.fn(), render: vi.fn() } as unknown as Response;
   return { req, res };
 }

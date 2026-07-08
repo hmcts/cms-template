@@ -18,8 +18,7 @@ vi.mock("#application", () => ({
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {},
-  scopedDb: () => ({ db: {}, caseId: "case-uuid" })
+  requireCaseState: () => () => {}
 }));
 
 import { POST } from "./check-answers.js";
@@ -27,7 +26,7 @@ import { POST } from "./check-answers.js";
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run() {
-  const req = { params: { caseRef: "CMS-1" }, user: { uid: "me" } } as unknown as Request;
+  const req = { params: { caseRef: "CMS-1" }, user: { uid: "me" }, db: {}, caseId: "case-uuid" } as unknown as Request;
   const res = { locals: { locale: "en" }, redirect: vi.fn(), render: vi.fn(), status: vi.fn().mockReturnThis(), end: vi.fn() } as unknown as Response;
   return { req, res };
 }

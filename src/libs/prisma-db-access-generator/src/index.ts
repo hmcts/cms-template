@@ -16,7 +16,9 @@ generatorHandler({
   }),
   onGenerate: async (options) => {
     const out = options.generator.output?.value;
-    if (!out) throw new Error("@hmcts-cft/prisma-db-access-generator: generator `output` is required");
+    if (!out) {
+      throw new Error("@hmcts-cft/prisma-db-access-generator: generator `output` is required");
+    }
 
     const rawModels = options.dmmf.datamodel.models.map((m) => ({
       name: m.name,

@@ -2,7 +2,9 @@ import { hasAccessAnnotations } from "./emit-view.js";
 import type { ParsedModel } from "./parse-annotations.js";
 
 export function emitInsteadOfTrigger(model: ParsedModel): string {
-  if (!hasAccessAnnotations(model)) return "";
+  if (!hasAccessAnnotations(model)) {
+    return "";
+  }
   const t = model.tableName;
   const checks = model.fields
     .filter((f) => f.access.some((g) => g.ops.has("U")))

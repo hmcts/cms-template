@@ -53,7 +53,9 @@ export async function createCase(user: CmsUser, shellData: CcdCaseViewData): Pro
     userAccessToken: user.accessToken,
     accept: MIME_START_CASE_EVENT
   });
-  if (!tokenResp) throw new Error("CCD event-trigger returned no body");
+  if (!tokenResp) {
+    throw new Error("CCD event-trigger returned no body");
+  }
 
   const caseResp = await ccdRequest<CcdCaseResource>(`${dataStoreUrl}/case-types/${caseTypeId}/cases`, {
     method: "POST",
@@ -66,7 +68,9 @@ export async function createCase(user: CmsUser, shellData: CcdCaseViewData): Pro
       ignore_warning: true
     })
   });
-  if (!caseResp) throw new Error("CCD case-create returned no body");
+  if (!caseResp) {
+    throw new Error("CCD case-create returned no body");
+  }
 
   return { ccdId: caseResp.id, caseRef: caseResp.reference ?? caseResp.id };
 }
@@ -84,7 +88,9 @@ export async function submitEvent(user: CmsUser, ccdId: string, eventId: string,
     userAccessToken: user.accessToken,
     accept: MIME_START_EVENT
   });
-  if (!tokenResp) throw new Error(`CCD event-trigger ${eventId} returned no body`);
+  if (!tokenResp) {
+    throw new Error(`CCD event-trigger ${eventId} returned no body`);
+  }
 
   await ccdRequest<CcdCaseResource>(`${dataStoreUrl}/cases/${ccdId}/events`, {
     method: "POST",

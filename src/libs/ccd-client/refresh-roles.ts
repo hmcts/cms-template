@@ -13,7 +13,9 @@ import { resolveRolesForCase } from "./role-resolver.js";
 export async function refreshAllCaseRoles(req: Request): Promise<void> {
   const session = req.session as CmsSession;
   const user = session.user;
-  if (!user) return;
+  if (!user) {
+    return;
+  }
 
   const byCase = await resolveRolesForCase(user.accessToken, user.uid);
   session.caseRoles = byCase;
@@ -33,7 +35,9 @@ export async function refreshAllCaseRoles(req: Request): Promise<void> {
 export async function refreshCaseRoles(req: Request, caseId: string): Promise<void> {
   const session = req.session as CmsSession;
   const user = session.user;
-  if (!user) return;
+  if (!user) {
+    return;
+  }
 
   const roles = await resolveRolesForCase(user.accessToken, user.uid, caseId);
   session.caseRoles = { ...(session.caseRoles ?? {}), [caseId]: roles };

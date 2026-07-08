@@ -7,8 +7,7 @@ vi.mock("#application", () => ({ listApprovedDevelopers }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {},
-  scopedDb: () => ({ db: { application: { update, findFirst: vi.fn() } }, caseId: "case-uuid" })
+  requireCaseState: () => () => {}
 }));
 
 import { POST } from "./sponsors.js";
@@ -16,7 +15,13 @@ import { POST } from "./sponsors.js";
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run(body: Record<string, unknown>) {
-  const req = { body, params: { caseRef: "CMS-1" }, user: { uid: "me" } } as unknown as Request;
+  const req = {
+    body,
+    params: { caseRef: "CMS-1" },
+    user: { uid: "me" },
+    db: { application: { update, findFirst: vi.fn() } },
+    caseId: "case-uuid"
+  } as unknown as Request;
   const res = { locals: { locale: "en" }, redirect: vi.fn(), render: vi.fn() } as unknown as Response;
   return { req, res };
 }

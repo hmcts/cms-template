@@ -2,7 +2,9 @@ import { hasAccessAnnotations } from "./emit-view.js";
 import type { ParsedModel } from "./parse-annotations.js";
 
 export function emitColumnSeed(model: ParsedModel): string {
-  if (!hasAccessAnnotations(model)) return "";
+  if (!hasAccessAnnotations(model)) {
+    return "";
+  }
   const t = model.tableName;
   const rows: string[] = [];
   for (const f of model.fields) {
@@ -14,7 +16,9 @@ export function emitColumnSeed(model: ParsedModel): string {
       }
     }
   }
-  if (rows.length === 0) return `DELETE FROM column_role_access WHERE table_name='${t}';`;
+  if (rows.length === 0) {
+    return `DELETE FROM column_role_access WHERE table_name='${t}';`;
+  }
   return [
     `DELETE FROM column_role_access WHERE table_name='${t}';`,
     `INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES`,

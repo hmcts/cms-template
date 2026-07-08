@@ -35,7 +35,9 @@ export function loadApplication(db: ScopedClient): Promise<Application | null> {
 
 /** Every required answer is present (employment dates only when previously-worked is Yes). */
 export function isApplicationComplete(applicant: Applicant | null, application: Application | null): boolean {
-  if (!applicant || !application) return false;
+  if (!applicant || !application) {
+    return false;
+  }
 
   const nameOk = !!applicant.firstName && !!applicant.lastName;
   const dobOk = !!applicant.dateOfBirth;

@@ -1,7 +1,7 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { z } from "zod";
 import { requireRole } from "#oidc";
-import { prismaClient, requireCaseState, scopedDb } from "#prisma-client";
+import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 
 const en = {
   title: "What is your home address?",
@@ -45,15 +45,13 @@ const schema = (t: typeof en.errors) =>
     postcode: z.string().trim().min(1, t.postcodeRequired).regex(UK_POSTCODE, t.postcodeInvalid)
   });
 
-const handler = async (req: Request, res: Response) => {
-  const { db } = scopedDb(req);
-  const applicant = await db.applicant.findFirst({ select: { address: { select: { line1: true, line2: true, town: true, postcode: true } } } });
+const getHandler = async (req: RequestWithCaseState, res: Response) => {
+  const applicant = await req.db.applicant.findFirst({ select: { address: { select: { line1: true, line2: true, town: true, postcode: true } } } });
   const a = applicant?.address;
   render(req, res, { line1: a?.line1 ?? "", line2: a?.line2 ?? "", town: a?.town ?? "", postcode: a?.postcode ?? "" }, {});
 };
 
-const submit = async (req: Request, res: Response) => {
-  const { db, caseId } = scopedDb(req);
+const postHandler = async (req: RequestWithCaseState, res: Response) => {
   const t = (res.locals.locale === "cy" ? cy : en).errors;
   const parsed = schema(t).safeParse(req.body);
   if (!parsed.success) {
@@ -61,6 +59,7 @@ const submit = async (req: Request, res: Response) => {
   }
 
   const { line1, line2, town, postcode } = parsed.data;
+  const { db, caseId } = req;
   // One address per applicant: upsert it and keep the FK in step.
   const applicant = await db.applicant.findUniqueOrThrow({ where: { caseId }, select: { addressId: true } });
   if (applicant.addressId) {
@@ -72,7 +71,7 @@ const submit = async (req: Request, res: Response) => {
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
 
-function render(req: Request, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
+function render(req: RequestWithCaseState, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
   res.render("home-address", { en, cy, values, errors, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
 }
 
@@ -80,5 +79,5 @@ function fieldErrors(error: z.ZodError): Record<string, string> {
   return Object.fromEntries(error.issues.map((i) => [String(i.path[0]), i.message]));
 }
 
-export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), handler];
-export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), submit];
+export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];
+export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), postHandler];

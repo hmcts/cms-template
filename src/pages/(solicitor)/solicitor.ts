@@ -11,8 +11,8 @@ const cy = {
   intro: "Rydych wedi'ch mewngofnodi fel cyfreithiwr. Bydd y rhestr achosion yn cael ei hadeiladu yn nhocyn 10."
 };
 
-const handler = (_req: Request, res: Response) => {
+const getHandler = (_req: Request, res: Response) => {
   res.render("solicitor", { en, cy });
 };
 
-export const GET = [requireRole("solicitor"), handler];
+export const GET = [requireRole("solicitor"), getHandler];

@@ -37,19 +37,23 @@ const cy = {
   resume: "Parhau â'ch cais"
 };
 
-const handler = async (req: Request, res: Response) => {
+const getHandler = async (req: Request, res: Response) => {
   const draftRef = await findDraftCaseForCitizen(req.user?.uid);
   res.render("start", { en, cy, draftRef });
 };
 
-const submit = async (req: Request, res: Response) => {
+const postHandler = async (req: Request, res: Response) => {
   const user = req.user;
-  if (!user) return res.redirect(302, "/login");
+  if (!user) {
+    return res.redirect(302, "/login");
+  }
 
   // Refresh (don't create twice) if a draft already exists — guards
   // against a double-submit / browser refresh of the start form.
   const existing = await findDraftCaseForCitizen(user.uid);
-  if (existing) return res.redirect(302, `/apply-to-join-hmcts/${existing}/check-answers`);
+  if (existing) {
+    return res.redirect(302, `/apply-to-join-hmcts/${existing}/check-answers`);
+  }
 
   // CCD creates the proxy case and auto-assigns [CREATOR] to the user.
   const { caseRef, ccdId } = await createCase(user, {});
@@ -81,7 +85,9 @@ const submit = async (req: Request, res: Response) => {
  * applicant's own uid. Returns nothing but the reference.
  */
 async function findDraftCaseForCitizen(uid: string | undefined): Promise<string | undefined> {
-  if (!uid) return undefined;
+  if (!uid) {
+    return undefined;
+  }
   return withBypass(async (db) => {
     const applicant = await db.applicant.findFirst({
       where: { userId: uid, case: { state: "DRAFT" } },
@@ -91,5 +97,5 @@ async function findDraftCaseForCitizen(uid: string | undefined): Promise<string 
   });
 }
 
-export const GET = [requireRole("citizen"), handler];
-export const POST = [requireRole("citizen"), submit];
+export const GET = [requireRole("citizen"), getHandler];
+export const POST = [requireRole("citizen"), postHandler];

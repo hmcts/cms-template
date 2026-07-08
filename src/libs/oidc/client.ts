@@ -29,7 +29,9 @@ let clientConfig: client.Configuration | undefined;
  * users to authenticate.
  */
 export async function setupOidcClient(): Promise<client.Configuration> {
-  if (clientConfig) return clientConfig;
+  if (clientConfig) {
+    return clientConfig;
+  }
 
   const issuer = new URL(config.get<string>("idam.issuer"));
   const clientId = config.get<string>("idam.clientId");

@@ -1,6 +1,6 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { requireRole } from "#oidc";
-import { prismaClient, requireCaseState, scopedDb } from "#prisma-client";
+import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 
 const en = {
   title: "Application submitted",
@@ -16,11 +16,12 @@ const cy = {
   whatNext: "Bydd gofyn i'ch dau noddwr ddarparu datganiad ategol. Unwaith y bydd y ddau wedi ymateb, bydd gweithiwr achos yn adolygu'ch cais."
 };
 
-const handler = async (req: Request, res: Response) => {
-  const { db } = scopedDb(req);
-  const caseRow = await db.case.findFirst({ select: { reference: true } });
-  if (!caseRow) return res.status(404).end();
+const getHandler = async (req: RequestWithCaseState, res: Response) => {
+  const caseRow = await req.db.case.findFirst({ select: { reference: true } });
+  if (!caseRow) {
+    return res.status(404).end();
+  }
   res.render("confirmation", { en, cy, reference: caseRow.reference });
 };
 
-export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("AWAITING_SPONSOR"), handler];
+export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("AWAITING_SPONSOR"), getHandler];

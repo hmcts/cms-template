@@ -30,7 +30,9 @@ export async function listApprovedDevelopers(excludeUid: string): Promise<Approv
  */
 export async function resolveSponsorNames(uids: (string | null | undefined)[]): Promise<Record<string, string>> {
   const wanted = uids.filter((u): u is string => !!u);
-  if (wanted.length === 0) return {};
+  if (wanted.length === 0) {
+    return {};
+  }
   return withBypass(async (db) => {
     const rows = await db.applicant.findMany({ where: { userId: { in: wanted } }, select: { userId: true, firstName: true, lastName: true } });
     return Object.fromEntries(rows.filter((r) => r.userId).map((r) => [r.userId as string, `${r.firstName ?? ""} ${r.lastName ?? ""}`.trim()]));

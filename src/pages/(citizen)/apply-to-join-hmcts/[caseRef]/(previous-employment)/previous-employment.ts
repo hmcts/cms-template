@@ -1,7 +1,7 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { z } from "zod";
 import { requireRole } from "#oidc";
-import { prismaClient, requireCaseState, scopedDb } from "#prisma-client";
+import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 
 const en = {
   title: "Have you previously worked at HMCTS?",
@@ -21,15 +21,13 @@ const BACK = "home-address";
 
 const schema = (t: typeof en.errors) => z.object({ previouslyWorked: z.enum(["yes", "no"], { message: t.required }) });
 
-const handler = async (req: Request, res: Response) => {
-  const { db } = scopedDb(req);
-  const application = await db.application.findFirst({ select: { previouslyWorkedAtHmcts: true } });
+const getHandler = async (req: RequestWithCaseState, res: Response) => {
+  const application = await req.db.application.findFirst({ select: { previouslyWorkedAtHmcts: true } });
   const current = application?.previouslyWorkedAtHmcts;
   render(req, res, { previouslyWorked: current === true ? "yes" : current === false ? "no" : "" }, {});
 };
 
-const submit = async (req: Request, res: Response) => {
-  const { db, caseId } = scopedDb(req);
+const postHandler = async (req: RequestWithCaseState, res: Response) => {
   const t = (res.locals.locale === "cy" ? cy : en).errors;
   const parsed = schema(t).safeParse(req.body);
   if (!parsed.success) {
@@ -37,18 +35,21 @@ const submit = async (req: Request, res: Response) => {
   }
 
   if (parsed.data.previouslyWorked === "yes") {
-    await db.application.update({ where: { caseId }, data: { previouslyWorkedAtHmcts: true } });
+    await req.db.application.update({ where: { caseId: req.caseId }, data: { previouslyWorkedAtHmcts: true } });
     return res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/previous-employment-dates`);
   }
   // Answering No clears any dates entered on a previous Yes — the
   // "changing your answer clears data" rule (see docs/ticket-6).
-  await db.application.update({ where: { caseId }, data: { previouslyWorkedAtHmcts: false, previousEmploymentFrom: null, previousEmploymentTo: null } });
+  await req.db.application.update({
+    where: { caseId: req.caseId },
+    data: { previouslyWorkedAtHmcts: false, previousEmploymentFrom: null, previousEmploymentTo: null }
+  });
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/experience`);
 };
 
-function render(req: Request, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
+function render(req: RequestWithCaseState, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
   res.render("previous-employment", { en, cy, values, errors, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
 }
 
-export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), handler];
-export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), submit];
+export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];
+export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), postHandler];

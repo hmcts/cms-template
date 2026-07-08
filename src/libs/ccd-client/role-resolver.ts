@@ -65,8 +65,12 @@ export async function resolveRolesForCase(accessToken: string, userId: string, c
   const byCase: Record<string, string[]> = {};
   for (const a of assignments) {
     const c = a.attributes?.caseId;
-    if (!c) continue;
-    if (!byCase[c]) byCase[c] = [];
+    if (!c) {
+      continue;
+    }
+    if (!byCase[c]) {
+      byCase[c] = [];
+    }
     byCase[c].push(a.roleName);
   }
   return byCase;

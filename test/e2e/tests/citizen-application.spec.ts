@@ -56,7 +56,9 @@ async function seedApprovedDeveloper(firstName: string, lastName: string): Promi
 
 async function dismissCookieBanner(page: Page): Promise<void> {
   const accept = page.getByRole("button", { name: /accept analytics cookies/i });
-  if (await accept.isVisible().catch(() => false)) await accept.click();
+  if (await accept.isVisible().catch(() => false)) {
+    await accept.click();
+  }
 }
 
 async function fillName(page: Page): Promise<void> {

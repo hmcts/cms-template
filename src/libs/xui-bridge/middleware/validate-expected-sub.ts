@@ -45,7 +45,9 @@ export function validateExpectedSub(): RequestHandler {
 
 function stripQueryParam(originalUrl: string, name: string): string {
   const [pathname, search = ""] = originalUrl.split("?");
-  if (!search) return pathname;
+  if (!search) {
+    return pathname;
+  }
   const params = new URLSearchParams(search);
   params.delete(name);
   const remaining = params.toString();

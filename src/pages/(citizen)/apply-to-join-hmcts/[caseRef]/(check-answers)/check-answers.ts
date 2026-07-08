@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import {
   type Applicant,
   type Application,
@@ -10,7 +10,7 @@ import {
   submitApplication
 } from "#application";
 import { requireRole } from "#oidc";
-import { prismaClient, requireCaseState, scopedDb } from "#prisma-client";
+import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 
 const en = {
   title: "Check your answers before submitting your application",
@@ -58,19 +58,19 @@ const cy = {
   }
 };
 
-const handler = async (req: Request, res: Response) => {
-  const { db } = scopedDb(req);
-  const [applicant, application] = await Promise.all([loadApplicant(db), loadApplication(db)]);
-  if (!applicant || !application) return res.status(404).end();
+const getHandler = async (req: RequestWithCaseState, res: Response) => {
+  const [applicant, application] = await Promise.all([loadApplicant(req.db), loadApplication(req.db)]);
+  if (!applicant || !application) {
+    return res.status(404).end();
+  }
   await render(req, res, applicant, application);
 };
 
-const submit = async (req: Request, res: Response) => {
-  const { db, caseId } = scopedDb(req);
-  if (!req.user) return res.status(404).end();
-
-  const [applicant, application] = await Promise.all([loadApplicant(db), loadApplication(db)]);
-  if (!applicant || !application) return res.status(404).end();
+const postHandler = async (req: RequestWithCaseState, res: Response) => {
+  const [applicant, application] = await Promise.all([loadApplicant(req.db), loadApplication(req.db)]);
+  if (!applicant || !application) {
+    return res.status(404).end();
+  }
 
   // Defence in depth — never submit a case with gaps even if the button was
   // forced. Re-render pointing at the outstanding sections.
@@ -79,7 +79,7 @@ const submit = async (req: Request, res: Response) => {
   }
 
   try {
-    await submitApplication(req.user, db, caseId);
+    await submitApplication(req.user, req.db, req.caseId);
   } catch (err) {
     // Local is the system of record: on a CCD-sync failure the submission
     // still stands (case is AWAITING_SPONSOR), so proceed to confirmation and
@@ -94,7 +94,7 @@ const submit = async (req: Request, res: Response) => {
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/confirmation`);
 };
 
-async function render(req: Request, res: Response, applicant: Applicant, application: Application): Promise<void> {
+async function render(req: RequestWithCaseState, res: Response, applicant: Applicant, application: Application): Promise<void> {
   const sponsorNames = await resolveSponsorNames([application.sponsor1UserId, application.sponsor2UserId]);
   res.render("check-answers", {
     en,
@@ -108,5 +108,5 @@ async function render(req: Request, res: Response, applicant: Applicant, applica
   });
 }
 
-export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), handler];
-export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), submit];
+export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];
+export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), postHandler];

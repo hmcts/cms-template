@@ -5,7 +5,9 @@ export function hasAccessAnnotations(model: ParsedModel): boolean {
 }
 
 export function emitView(model: ParsedModel): string {
-  if (!hasAccessAnnotations(model)) return "";
+  if (!hasAccessAnnotations(model)) {
+    return "";
+  }
   const t = model.tableName;
   const projections = model.fields.map((f) => projectField(t, f));
   return [

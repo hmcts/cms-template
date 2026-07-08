@@ -31,7 +31,9 @@ export const GET = async (req: Request, res: Response) => {
       pkceCodeVerifier: verifier,
       idTokenExpected: true
     };
-    if (nonce) checks.expectedNonce = nonce;
+    if (nonce) {
+      checks.expectedNonce = nonce;
+    }
 
     const tokens = await client.authorizationCodeGrant(oidc, callbackUrl, checks);
     const { access_token, id_token, refresh_token } = tokens;
@@ -72,7 +74,9 @@ export const GET = async (req: Request, res: Response) => {
     }
 
     session.save((err) => {
-      if (err) return res.status(500).send("Failed to persist session");
+      if (err) {
+        return res.status(500).send("Failed to persist session");
+      }
       res.redirect(302, returnTo ?? HOLDING_PAGE[userType]);
     });
   } catch (err) {
@@ -88,9 +92,15 @@ function currentUrl(req: Request): URL {
 
 function readRoles(userInfo: client.UserInfoResponse, claims: Record<string, unknown>): string[] {
   const fromInfo = (userInfo as { roles?: unknown }).roles;
-  if (Array.isArray(fromInfo) && fromInfo.every((r) => typeof r === "string")) return fromInfo;
+  if (Array.isArray(fromInfo) && fromInfo.every((r) => typeof r === "string")) {
+    return fromInfo;
+  }
   const fromClaim = claims.roles;
-  if (Array.isArray(fromClaim) && fromClaim.every((r) => typeof r === "string")) return fromClaim;
-  if (typeof fromClaim === "string") return [fromClaim];
+  if (Array.isArray(fromClaim) && fromClaim.every((r) => typeof r === "string")) {
+    return fromClaim;
+  }
+  if (typeof fromClaim === "string") {
+    return [fromClaim];
+  }
   return [];
 }

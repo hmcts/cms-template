@@ -11,8 +11,8 @@ const cy = {
   intro: "Rydych wedi'ch mewngofnodi fel gweithiwr achos. Bydd y fasged waith yn cael ei hadeiladu yn nhocyn 11."
 };
 
-const handler = (_req: Request, res: Response) => {
+const getHandler = (_req: Request, res: Response) => {
   res.render("caseworker", { en, cy });
 };
 
-export const GET = [requireRole("caseworker"), handler];
+export const GET = [requireRole("caseworker"), getHandler];

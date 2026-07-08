@@ -13,7 +13,7 @@ const cy = {
   back: "Dychwelyd i'r dudalen ddechrau"
 };
 
-const handler = (req: Request, res: Response) => {
+const getHandler = (req: Request, res: Response) => {
   const caseRef = String(req.params.caseRef);
   const eventId = String(req.params.eventId);
   const userType = req.user?.userType ?? "solicitor";
@@ -28,4 +28,4 @@ const handler = (req: Request, res: Response) => {
   }
 };
 
-export const GET = [requireRole("solicitor", "caseworker"), handler];
+export const GET = [requireRole("solicitor", "caseworker"), getHandler];

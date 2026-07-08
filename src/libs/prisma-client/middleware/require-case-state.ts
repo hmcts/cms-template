@@ -1,11 +1,13 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { CaseState } from "../prisma.js";
+import type { RequestWithDb } from "./prisma-client.js";
 
 /**
  * Page-level guard. Must mount AFTER `prismaClient()` — relies on
  * `req.db` for an RLS-scoped read of the case. Looks the case up by
  * `:caseRef`, 404s if not visible, 409-renders if the case state is not
- * in the allowed list.
+ * in the allowed list. Sets `req.caseState` for downstream handlers typed
+ * against `RequestWithCaseState`.
  */
 export function requireCaseState(...states: CaseState[]): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -14,10 +16,14 @@ export function requireCaseState(...states: CaseState[]): RequestHandler {
     }
 
     const caseRef = readCaseRef(req);
-    if (!caseRef) return res.status(404).end();
+    if (!caseRef) {
+      return res.status(404).end();
+    }
 
     const row = await req.db.case.findUnique({ where: { reference: caseRef }, select: { state: true } });
-    if (!row) return res.status(404).end();
+    if (!row) {
+      return res.status(404).end();
+    }
 
     if (!states.includes(row.state)) {
       return res.status(409).render("_errors/case-state-locked", {
@@ -26,6 +32,7 @@ export function requireCaseState(...states: CaseState[]): RequestHandler {
       });
     }
 
+    req.caseState = row.state;
     next();
   };
 }
@@ -46,7 +53,26 @@ const lockedLocalsCy = {
 
 function readCaseRef(req: Request): string | undefined {
   const raw = req.params.caseRef;
-  if (typeof raw === "string") return raw;
-  if (Array.isArray(raw) && raw.length > 0) return raw[0];
+  if (typeof raw === "string") {
+    return raw;
+  }
+  if (Array.isArray(raw) && raw.length > 0) {
+    return raw[0];
+  }
   return undefined;
+}
+
+declare module "express-serve-static-core" {
+  interface Request {
+    caseState?: CaseState;
+  }
+}
+
+/**
+ * `req.caseState` narrowed to non-optional, on top of `RequestWithDb`. Type
+ * page handlers against this once mounted after `requireCaseState(...)` —
+ * the narrowest and most common tier for a guarded page handler.
+ */
+export interface RequestWithCaseState extends RequestWithDb {
+  caseState: CaseState;
 }
