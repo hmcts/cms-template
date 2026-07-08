@@ -6,11 +6,12 @@ import { cy, en } from "./name.i18n.js";
 
 const BACK = "start";
 const NEXT = "date-of-birth";
+const MAX_NAME_LENGTH = 100;
 
-const schema = (t: typeof en.errors) =>
+const schema = (errors: ReturnType<typeof en>["errors"]) =>
   z.object({
-    firstName: z.string().trim().min(1, t.firstNameRequired).max(100, t.firstNameTooLong),
-    lastName: z.string().trim().min(1, t.lastNameRequired).max(100, t.lastNameTooLong)
+    firstName: z.string().trim().min(1, errors.firstNameRequired).max(MAX_NAME_LENGTH, errors.firstNameTooLong),
+    lastName: z.string().trim().min(1, errors.lastNameRequired).max(MAX_NAME_LENGTH, errors.lastNameTooLong)
   });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
@@ -19,8 +20,10 @@ const getHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
-  const t = (res.locals.locale === "cy" ? cy : en).errors;
-  const parsed = schema(t).safeParse(req.body);
+  const content = res.locals.locale === "cy" ? cy : en;
+  const { errors } = content({ maxLength: MAX_NAME_LENGTH });
+
+  const parsed = schema(errors).safeParse(req.body);
   if (!parsed.success) {
     return render(req, res, req.body, fieldErrors(parsed.error));
   }
@@ -29,11 +32,11 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 function render(req: RequestWithCaseState, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
-  res.render("name", { en, cy, values, errors, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
+  res.render("name", { en, cy, maxLength: MAX_NAME_LENGTH, values, errors, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
 }
 
 function fieldErrors(error: z.ZodError): Record<string, string> {
-  return Object.fromEntries(error.issues.map((i) => [String(i.path[0]), i.message]));
+  return Object.fromEntries(error.issues.map((issue) => [String(issue.path[0]), issue.message]));
 }
 
 export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];

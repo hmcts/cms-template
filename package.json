@@ -44,7 +44,7 @@
   "dependencies": {
     "@hmcts-cft/cft-ui-component-lib": "0.1.0-alpha.4",
     "@hmcts-cft/cloud-native-platform": "2.0.0",
-    "@hmcts-cft/express-govuk-starter": "0.1.5",
+    "@hmcts-cft/express-govuk-starter": "0.1.6",
     "@hmcts-cft/express-session-redis": "0.1.0",
     "@hmcts-cft/prisma-db-access-generator": "portal:./src/libs/prisma-db-access-generator",
     "@hmcts-cft/simple-router": "2.0.0",
