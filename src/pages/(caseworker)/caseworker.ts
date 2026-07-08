@@ -1,15 +1,6 @@
 import type { Request, Response } from "express";
 import { requireRole } from "#oidc";
-
-const en = {
-  title: "Caseworker workbasket",
-  intro: "You are signed in as a caseworker. The workbasket is built in ticket 11."
-};
-
-const cy = {
-  title: "Basged waith gweithiwr achos",
-  intro: "Rydych wedi'ch mewngofnodi fel gweithiwr achos. Bydd y fasged waith yn cael ei hadeiladu yn nhocyn 11."
-};
+import { cy, en } from "./caseworker.i18n.js";
 
 const getHandler = (_req: Request, res: Response) => {
   res.render("caseworker", { en, cy });

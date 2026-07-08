@@ -1,17 +1,6 @@
 import type { Request, Response } from "express";
 import { requireRole } from "#oidc";
-
-const en = {
-  title: "We don't recognise this action",
-  intro: "We received an unknown event identifier from XUI:",
-  back: "Return to start"
-};
-
-const cy = {
-  title: "Nid ydym yn adnabod y weithred hon",
-  intro: "Cawsom enw digwyddiad anhysbys gan XUI:",
-  back: "Dychwelyd i'r dudalen ddechrau"
-};
+import { cy, en } from "./index.i18n.js";
 
 const getHandler = (req: Request, res: Response) => {
   const caseRef = String(req.params.caseRef);

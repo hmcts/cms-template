@@ -6,8 +6,9 @@ import type { RequestWithDb } from "./prisma-client.js";
  * Page-level guard. Must mount AFTER `prismaClient()` — relies on
  * `req.db` for an RLS-scoped read of the case. Looks the case up by
  * `:caseRef`, 404s if not visible, 409-renders if the case state is not
- * in the allowed list. Sets `req.caseState` for downstream handlers typed
- * against `RequestWithCaseState`.
+ * in the allowed list. Sets `req.caseRef` / `req.caseState` for downstream
+ * handlers typed against `RequestWithCaseState`, so they don't need to
+ * re-read `req.params.caseRef` or re-query the case row.
  */
 export function requireCaseState(...states: CaseState[]): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -20,7 +21,7 @@ export function requireCaseState(...states: CaseState[]): RequestHandler {
       return res.status(404).end();
     }
 
-    const row = await req.db.case.findUnique({ where: { reference: caseRef }, select: { state: true } });
+    const row = await req.db.case.findUnique({ where: { reference: caseRef }, select: { state: true, reference: true } });
     if (!row) {
       return res.status(404).end();
     }
@@ -32,6 +33,7 @@ export function requireCaseState(...states: CaseState[]): RequestHandler {
       });
     }
 
+    req.caseRef = row.reference;
     req.caseState = row.state;
     next();
   };

@@ -1,14 +1,5 @@
 import type { Request, Response } from "express";
-
-const en = {
-  title: "You have been signed out",
-  back: "Return to start"
-};
-
-const cy = {
-  title: "Rydych wedi'ch allgofnodi",
-  back: "Dychwelyd i'r dudalen ddechrau"
-};
+import { cy, en } from "./logged-out.i18n.js";
 
 export const GET = (_req: Request, res: Response) => {
   res.render("logged-out", { en, cy });
