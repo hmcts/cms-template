@@ -5,7 +5,7 @@ const assignCaseRole = vi.hoisted(() => vi.fn());
 vi.mock("#ccd-client", () => ({ submitEvent, assignCaseRole }));
 
 import type { Application } from "#prisma-client";
-import type { ApplicantWithAddress } from "./application-service.js";
+import type { ApplicantWithAddress } from "../applicant/applicant-service.js";
 import { ApplicationNotReadyError, ApplicationSyncError, isApplicationComplete, submitApplication } from "./application-service.js";
 
 function applicant(overrides: Partial<ApplicantWithAddress> = {}): ApplicantWithAddress {

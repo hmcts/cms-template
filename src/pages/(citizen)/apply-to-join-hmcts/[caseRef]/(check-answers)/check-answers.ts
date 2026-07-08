@@ -7,7 +7,7 @@ import {
   loadApplication,
   resolveSponsorNames,
   submitApplication
-} from "#application";
+} from "#case";
 import { requireRole } from "#oidc";
 import { type Application, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 
@@ -71,8 +71,6 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
     return res.status(404).end();
   }
 
-  // Defence in depth — never submit a case with gaps even if the button was
-  // forced. Re-render pointing at the outstanding sections.
   if (!isApplicationComplete(applicant, application)) {
     return await render(req, res, applicant, application);
   }

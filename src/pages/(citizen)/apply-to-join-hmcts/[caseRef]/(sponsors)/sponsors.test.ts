@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const update = vi.hoisted(() => vi.fn());
 const listApprovedDevelopers = vi.hoisted(() => vi.fn());
-vi.mock("#application", () => ({ listApprovedDevelopers }));
+vi.mock("#case", () => ({ listApprovedDevelopers }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},

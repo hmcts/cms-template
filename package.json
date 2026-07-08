@@ -14,7 +14,7 @@
     "#xui-bridge": "./src/libs/xui-bridge/index.ts",
     "#s2s": "./src/libs/s2s/index.ts",
     "#ccd-client": "./src/libs/ccd-client/index.ts",
-    "#application": "./src/libs/application/index.ts"
+    "#case": "./src/libs/case/index.ts"
   },
   "scripts": {
     "dev": "yarn deps:up && yarn tsx:watch",

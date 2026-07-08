@@ -1,16 +1,10 @@
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const createCase = vi.hoisted(() => vi.fn());
-const refreshCaseRoles = vi.hoisted(() => vi.fn());
-const applicantFindFirst = vi.hoisted(() => vi.fn());
-const withCaseImpl = vi.hoisted(() => vi.fn());
-vi.mock("#ccd-client", () => ({ createCase, refreshCaseRoles }));
+const createDraftCase = vi.hoisted(() => vi.fn());
+const findDraftCaseForCitizen = vi.hoisted(() => vi.fn());
+vi.mock("#case", () => ({ createDraftCase, findDraftCaseForCitizen }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
-vi.mock("#prisma-client", () => ({
-  withBypass: (fn: (db: unknown) => unknown) => fn({ applicant: { findFirst: applicantFindFirst } }),
-  withCase: withCaseImpl
-}));
 
 import { POST } from "./start.js";
 
@@ -23,30 +17,23 @@ function run() {
 }
 
 beforeEach(() => {
-  createCase.mockReset().mockResolvedValue({ caseRef: "CMS-9", ccdId: "999" });
-  refreshCaseRoles.mockReset().mockResolvedValue(undefined);
-  applicantFindFirst.mockReset().mockResolvedValue(null);
-  withCaseImpl
-    .mockReset()
-    .mockImplementation(async (_u: unknown, _id: string, fn: (db: unknown) => unknown) =>
-      fn({ case: { create: vi.fn() }, ccdCaseView: { create: vi.fn() }, applicant: { create: vi.fn() }, application: { create: vi.fn() } })
-    );
+  createDraftCase.mockReset().mockResolvedValue({ caseRef: "CMS-9" });
+  findDraftCaseForCitizen.mockReset().mockResolvedValue(undefined);
 });
 
 describe("start submit", () => {
-  it("should create a case, refresh roles, and enter the journey when no draft exists", async () => {
+  it("should create a case and enter the journey when no draft exists", async () => {
     const { req, res } = run();
     await submit(req, res);
-    expect(createCase).toHaveBeenCalledOnce();
-    expect(refreshCaseRoles).toHaveBeenCalledWith(req, "999");
+    expect(createDraftCase).toHaveBeenCalledWith(req, req.user);
     expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/CMS-9/name");
   });
 
   it("should NOT create a second case when a draft already exists — resume instead", async () => {
-    applicantFindFirst.mockResolvedValue({ case: { reference: "CMS-EXISTING" } });
+    findDraftCaseForCitizen.mockResolvedValue("CMS-EXISTING");
     const { req, res } = run();
     await submit(req, res);
-    expect(createCase).not.toHaveBeenCalled();
+    expect(createDraftCase).not.toHaveBeenCalled();
     expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/CMS-EXISTING/check-answers");
   });
 });

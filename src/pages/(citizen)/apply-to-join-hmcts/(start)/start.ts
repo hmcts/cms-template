@@ -1,8 +1,6 @@
-import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
-import { createCase, refreshCaseRoles } from "#ccd-client";
+import { createDraftCase, findDraftCaseForCitizen } from "#case";
 import { requireRole } from "#oidc";
-import { withBypass, withCase } from "#prisma-client";
 
 const en = {
   title: "Apply to join HMCTS as a developer",
@@ -55,47 +53,10 @@ const postHandler = async (req: Request, res: Response) => {
     return res.redirect(302, `/apply-to-join-hmcts/${existing}/check-answers`);
   }
 
-  // CCD creates the proxy case and auto-assigns [CREATOR] to the user.
-  const { caseRef, ccdId } = await createCase(user, {});
-
-  // Local shell. The insert policies are case-scoped (case_id = app_case()),
-  // not role-gated — minting the Case.id up front lets the create satisfy
-  // the WITH CHECK for all three rows. [CREATOR] is passed only so the
-  // audit trail records the right actor_roles.
-  const caseId = randomUUID();
-  await withCase({ id: user.uid, roles: ["[CREATOR]"] }, caseId, async (db) => {
-    await db.case.create({ data: { id: caseId, reference: caseRef, state: "DRAFT" } });
-    await db.ccdCaseView.create({ data: { caseId, state: "DRAFT", ccdRef: ccdId } });
-    await db.applicant.create({ data: { caseId, userId: user.uid } });
-    await db.application.create({ data: { caseId } });
-  });
-
-  // Pull [CREATOR] into the session cache (keyed by CCD id) so the
-  // journey pages see it on the very next request.
-  await refreshCaseRoles(req, ccdId);
+  const { caseRef } = await createDraftCase(req, user);
 
   res.redirect(302, `/apply-to-join-hmcts/${caseRef}/name`);
 };
-
-/**
- * The reference of the citizen's in-progress DRAFT case, or undefined.
- *
- * Cross-case read: "any of my cases" can't be answered by per-case RLS
- * without a case id in hand, so this uses withBypass and filters by the
- * applicant's own uid. Returns nothing but the reference.
- */
-async function findDraftCaseForCitizen(uid: string | undefined): Promise<string | undefined> {
-  if (!uid) {
-    return undefined;
-  }
-  return withBypass(async (db) => {
-    const applicant = await db.applicant.findFirst({
-      where: { userId: uid, case: { state: "DRAFT" } },
-      select: { case: { select: { reference: true } } }
-    });
-    return applicant?.case.reference;
-  });
-}
 
 export const GET = [requireRole("citizen"), getHandler];
 export const POST = [requireRole("citizen"), postHandler];

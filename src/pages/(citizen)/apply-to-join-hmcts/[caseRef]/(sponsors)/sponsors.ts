@@ -1,6 +1,6 @@
 import type { Response } from "express";
 import { z } from "zod";
-import { type ApprovedDeveloper, listApprovedDevelopers } from "#application";
+import { type ApprovedDeveloper, listApprovedDevelopers } from "#case";
 import { requireRole } from "#oidc";
 import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 

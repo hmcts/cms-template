@@ -7,7 +7,7 @@ const resolveSponsorNames = vi.hoisted(() => vi.fn());
 const submitApplicationMock = vi.hoisted(() => vi.fn());
 const isApplicationComplete = vi.hoisted(() => vi.fn());
 const ApplicationSyncError = vi.hoisted(() => class ApplicationSyncError extends Error {});
-vi.mock("#application", () => ({
+vi.mock("#case", () => ({
   loadApplicant,
   loadApplication,
   resolveSponsorNames,

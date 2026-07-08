@@ -1,14 +1,7 @@
 import { assignCaseRole, type CcdCaseViewData, submitEvent } from "#ccd-client";
 import type { CmsUser } from "#oidc";
-import type { Address, Applicant, Application, ScopedClient } from "#prisma-client";
-
-/** An `Applicant` with its `address` relation loaded (see `loadApplicant`). */
-export type ApplicantWithAddress = Applicant & { address: Address | null };
-
-/** The applicant's personal details for this case (RLS-scoped `req.db`). */
-export function loadApplicant(db: ScopedClient): Promise<ApplicantWithAddress | null> {
-  return db.applicant.findFirst({ include: { address: true } });
-}
+import type { Application, ScopedClient } from "#prisma-client";
+import { type ApplicantWithAddress, loadApplicant } from "../applicant/applicant-service.js";
 
 /** The application answers + chosen sponsors for this case (RLS-scoped `req.db`). */
 export function loadApplication(db: ScopedClient): Promise<Application | null> {
@@ -88,6 +81,7 @@ export async function submitApplication(user: CmsUser, db: ScopedClient, caseId:
   ]);
 
   try {
+    // TODO: ultimately this would be replaced with an indexer
     const ccdDelta: Partial<CcdCaseViewData> = {
       firstName: firstName ?? undefined,
       lastName: lastName ?? undefined,
