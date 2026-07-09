@@ -45,11 +45,11 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
     return render(req, res, developers, req.body, errors);
   }
 
-  await req.db.application.update({ 
-    where: { caseId: req.caseId }, 
-    data: { sponsor1UserId: sponsor1, sponsor2UserId: sponsor2 } 
+  await req.db.application.update({
+    where: { caseId: req.caseId },
+    data: { sponsor1UserId: sponsor1, sponsor2UserId: sponsor2 }
   });
-  
+
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
 

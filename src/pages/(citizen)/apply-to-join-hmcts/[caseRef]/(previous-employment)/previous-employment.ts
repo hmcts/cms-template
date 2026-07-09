@@ -7,8 +7,8 @@ import { cy, en } from "./previous-employment.i18n.js";
 const BACK = "home-address";
 
 // The message is a content key resolved against the page content at render time.
-const schema = z.object({ 
-  previouslyWorked: z.enum(["yes", "no"], { message: "required" }) 
+const schema = z.object({
+  previouslyWorked: z.enum(["yes", "no"], { message: "required" })
 });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
