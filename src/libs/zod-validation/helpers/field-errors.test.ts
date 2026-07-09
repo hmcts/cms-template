@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { fieldErrors } from "./field-errors.js";
+import { fieldErrors, singleFieldError } from "./field-errors.js";
 
 describe("fieldErrors", () => {
   it("should map each field to its first-path key message", () => {
@@ -25,6 +25,19 @@ describe("fieldErrors", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(fieldErrors(result.error)).toEqual({ value: "required" });
+    }
+  });
+});
+
+describe("singleFieldError", () => {
+  it("should return the first issue's message key", () => {
+    const schema = z.object({ statement: z.string().min(10, "tooShort") });
+
+    const result = schema.safeParse({ statement: "short" });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(singleFieldError(result.error)).toBe("tooShort");
     }
   });
 });

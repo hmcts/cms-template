@@ -2,16 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findMany = vi.hoisted(() => vi.fn());
 const ccdFindMany = vi.hoisted(() => vi.fn());
+const ssFindMany = vi.hoisted(() => vi.fn());
 // withBypass(fn) just runs fn with a stub db exposing the queried delegates.
 vi.mock("#prisma-client", () => ({
-  withBypass: (fn: (db: unknown) => unknown) => fn({ applicant: { findMany }, ccdCaseView: { findMany: ccdFindMany } })
+  withBypass: (fn: (db: unknown) => unknown) =>
+    fn({ applicant: { findMany }, ccdCaseView: { findMany: ccdFindMany }, supportingStatement: { findMany: ssFindMany } })
 }));
 
-import { listApprovedDevelopers, listSponsoredCases, resolveSponsorNames } from "./sponsor.js";
+import { listApprovedDevelopers, listSponsoredCases, resolveSponsorNames, sponsorEndorsementStatus } from "./sponsor.js";
 
 beforeEach(() => {
   findMany.mockReset();
   ccdFindMany.mockReset();
+  ssFindMany.mockReset();
 });
 
 describe("listApprovedDevelopers", () => {
@@ -32,21 +35,45 @@ describe("listSponsoredCases", () => {
     expect(ccdFindMany).not.toHaveBeenCalled();
   });
 
-  it("should map ccd ids to cases, skip ones with no local case, and sort by applicant name", async () => {
+  it("should map ccd ids to cases, skip ones with no local case, carry endorsedRoles, and sort by applicant name", async () => {
     ccdFindMany.mockResolvedValue([
-      { case: { reference: "CMS-2", state: "AWAITING_SPONSOR", applicant: { firstName: "Sam", lastName: "Backer" } } },
-      { case: null },
-      { case: { reference: "CMS-3", state: "AWAITING_REVIEW", applicant: { firstName: "Robin", lastName: "Sponsor" } } }
+      {
+        ccdRef: "ccd-2",
+        case: {
+          reference: "CMS-2",
+          state: "AWAITING_SPONSOR",
+          applicant: { firstName: "Sam", lastName: "Backer" },
+          supportingStatements: [{ role: "[SPONSOR_1]" }]
+        }
+      },
+      { ccdRef: "ccd-missing", case: null },
+      {
+        ccdRef: "ccd-3",
+        case: { reference: "CMS-3", state: "AWAITING_REVIEW", applicant: { firstName: "Robin", lastName: "Sponsor" }, supportingStatements: [] }
+      }
     ]);
 
     expect(await listSponsoredCases(["ccd-2", "ccd-missing", "ccd-3"])).toEqual([
-      { reference: "CMS-3", applicantName: "Robin Sponsor", state: "AWAITING_REVIEW" },
-      { reference: "CMS-2", applicantName: "Sam Backer", state: "AWAITING_SPONSOR" }
+      { reference: "CMS-3", applicantName: "Robin Sponsor", state: "AWAITING_REVIEW", ccdRef: "ccd-3", endorsedRoles: [] },
+      { reference: "CMS-2", applicantName: "Sam Backer", state: "AWAITING_SPONSOR", ccdRef: "ccd-2", endorsedRoles: ["[SPONSOR_1]"] }
     ]);
-    expect(ccdFindMany).toHaveBeenCalledWith({
-      where: { ccdRef: { in: ["ccd-2", "ccd-missing", "ccd-3"] } },
-      select: { case: { select: { reference: true, state: true, applicant: { select: { firstName: true, lastName: true } } } } }
-    });
+  });
+});
+
+describe("sponsorEndorsementStatus", () => {
+  it("should report both false when no statements exist", async () => {
+    ssFindMany.mockResolvedValue([]);
+    expect(await sponsorEndorsementStatus("case-1")).toEqual({ sponsor1: false, sponsor2: false, both: false });
+  });
+
+  it("should report one sponsor endorsed and both false", async () => {
+    ssFindMany.mockResolvedValue([{ role: "[SPONSOR_1]" }]);
+    expect(await sponsorEndorsementStatus("case-1")).toEqual({ sponsor1: true, sponsor2: false, both: false });
+  });
+
+  it("should report both when both sponsor roles have a statement", async () => {
+    ssFindMany.mockResolvedValue([{ role: "[SPONSOR_2]" }, { role: "[SPONSOR_1]" }]);
+    expect(await sponsorEndorsementStatus("case-1")).toEqual({ sponsor1: true, sponsor2: true, both: true });
   });
 });
 

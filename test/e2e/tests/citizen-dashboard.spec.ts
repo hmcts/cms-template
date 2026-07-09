@@ -169,6 +169,9 @@ test("@regression a sponsor grant made after login appears on dashboard reload",
   await page.reload();
   await expect(page.getByRole("heading", { name: /applications you've been asked to sponsor/i })).toBeVisible();
   await expect(page.getByText("Jordan Applicant")).toBeVisible();
-  const disabledAction = page.getByRole("button", { name: /provide supporting statement/i });
-  await expect(disabledAction).toBeDisabled();
+  // Ticket 8 made this a live link into the endorsement journey (was disabled
+  // in ticket 7). It targets the sponsor review page for the applicant's case.
+  const action = page.getByRole("link", { name: /provide supporting statement/i });
+  await expect(action).toBeVisible();
+  await expect(action).toHaveAttribute("href", /\/apply-to-join-hmcts\/[^/]+\/sponsor\/review$/);
 });

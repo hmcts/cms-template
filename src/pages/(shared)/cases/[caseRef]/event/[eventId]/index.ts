@@ -1,11 +1,11 @@
-import type { Request, Response } from "express";
-import { requireRole } from "#oidc";
+import type { Response } from "express";
+import { type AuthenticatedRequest, requireRole } from "#oidc";
 import { cy, en } from "./index.i18n.js";
 
-const getHandler = (req: Request, res: Response) => {
+const getHandler = (req: AuthenticatedRequest, res: Response) => {
   const caseRef = String(req.params.caseRef);
   const eventId = String(req.params.eventId);
-  const userType = req.user?.userType ?? "solicitor";
+  const userType = req.user.userType;
 
   switch (eventId) {
     case "ext:reviewApplication":
@@ -17,4 +17,4 @@ const getHandler = (req: Request, res: Response) => {
   }
 };
 
-export const GET = [requireRole("solicitor", "caseworker"), getHandler];
+export const GET = [requireRole(["solicitor", "caseworker"]), getHandler];

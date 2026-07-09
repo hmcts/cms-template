@@ -1,6 +1,31 @@
 import type { Request } from "express";
 import type { Session } from "express-session";
 
+// Promise wrapper over express-session's callback-based save(). Rejects on
+// error, which reaches the global errorHandler when awaited in a handler.
+export function saveSession(session: Session): Promise<void> {
+  return new Promise((resolve, reject) => {
+    session.save((err) => (err ? reject(err) : resolve()));
+  });
+}
+
+// Augment express-session so `req.session` carries the CMS fields directly —
+// no per-site `as CmsSession` cast needed to read or write them.
+declare module "express-session" {
+  interface SessionData {
+    user?: CmsUser;
+    returnTo?: string;
+    // OIDC handshake state — written by /login, consumed (and cleared)
+    // by /oauth2-callback.
+    oidcCodeVerifier?: string;
+    oidcNonce?: string;
+    // Case-role cache, indexed by CCD case uuid. Populated at login by
+    // refreshAllCaseRoles() and after writes by refreshCaseRoles().
+    // Read by prismaClient() — no RAS call per request.
+    caseRoles?: Record<string, string[]>;
+  }
+}
+
 export function deriveUserType(idamRoles: string[]): UserType {
   if (idamRoles.includes("caseworker-cms-solicitor")) {
     return "solicitor";
@@ -33,19 +58,6 @@ export interface CmsUser {
   orgId?: string;
 }
 
-export interface CmsSession extends Session {
-  user?: CmsUser;
-  returnTo?: string;
-  // OIDC handshake state — written by /login, consumed (and cleared)
-  // by /oauth2-callback.
-  oidcCodeVerifier?: string;
-  oidcNonce?: string;
-  // Case-role cache, indexed by CCD case uuid. Populated at login by
-  // refreshAllCaseRoles() and after writes by refreshCaseRoles().
-  // Read by prismaClient() — no RAS call per request.
-  caseRoles?: Record<string, string[]>;
-}
-
 /**
  * `req.user` narrowed to non-optional. Type page handlers against this (or
  * `RequestWithDb`/`RequestWithCaseState` from `#prisma-client`) once mounted
@@ -56,4 +68,14 @@ export interface CmsSession extends Session {
  */
 export interface AuthenticatedRequest extends Request {
   user: CmsUser;
+}
+
+/**
+ * The subset of a `prismaClient()`-resolved request that `requireRole` reads
+ * for a case-role check. Declared structurally here (not imported from
+ * `#prisma-client`) to avoid a circular dependency — `#prisma-client` already
+ * imports this module. `caseRoles` is undefined when the case wasn't resolved.
+ */
+export interface CaseScopedRequest extends Request {
+  caseRoles?: string[];
 }

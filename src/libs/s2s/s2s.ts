@@ -15,8 +15,6 @@ let cached: CachedToken | undefined;
  * same Node process; refreshes when the JWT's `exp` claim is within
  * 30 seconds of now. Throws on any non-2xx response — callers don't
  * silently degrade.
- *
- * See `docs/ticket-5/SPECIFICATION.md` § "S2S client" for the contract.
  */
 export async function getS2sToken(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);

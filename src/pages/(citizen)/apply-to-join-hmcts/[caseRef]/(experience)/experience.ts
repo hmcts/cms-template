@@ -2,6 +2,7 @@ import type { Response } from "express";
 import { z } from "zod";
 import { requireRole } from "#oidc";
 import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { singleFieldError } from "#zod-validation";
 import { cy, en } from "./experience.i18n.js";
 
 const BACK = "previous-employment";
@@ -14,16 +15,16 @@ const schema = z.object({
 });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
-  const application = await req.db.application.findFirst({ select: { experience: true } });
+  const application = await req.dbTx((db) => db.application.findFirst({ select: { experience: true } }));
   render(req, res, { experience: application?.experience ?? "" }, {});
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    return render(req, res, req.body, { experience: parsed.error.issues[0]?.message ?? "required" });
+    return render(req, res, req.body, { experience: singleFieldError(parsed.error) });
   }
-  await req.db.application.update({ where: { caseId: req.caseId }, data: { experience: parsed.data.experience } });
+  await req.dbTx((db) => db.application.update({ where: { caseId: req.caseId }, data: { experience: parsed.data.experience } }));
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
 

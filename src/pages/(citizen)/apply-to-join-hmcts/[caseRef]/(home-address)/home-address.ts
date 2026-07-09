@@ -20,7 +20,9 @@ const schema = z.object({
 });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
-  const applicant = await req.db.applicant.findFirst({ select: { address: { select: { line1: true, line2: true, town: true, postcode: true } } } });
+  const applicant = await req.dbTx((db) =>
+    db.applicant.findFirst({ select: { address: { select: { line1: true, line2: true, town: true, postcode: true } } } })
+  );
   const a = applicant?.address;
   render(req, res, { line1: a?.line1 ?? "", line2: a?.line2 ?? "", town: a?.town ?? "", postcode: a?.postcode ?? "" }, {});
 };
@@ -32,15 +34,18 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
   }
 
   const { line1, line2, town, postcode } = parsed.data;
-  const { db, caseId } = req;
-  // One address per applicant: upsert it and keep the FK in step.
-  const applicant = await db.applicant.findUniqueOrThrow({ where: { caseId }, select: { addressId: true } });
-  if (applicant.addressId) {
-    await db.address.update({ where: { id: applicant.addressId }, data: { line1, line2, town, postcode } });
-  } else {
-    const address = await db.address.create({ data: { caseId, line1, line2, town, postcode } });
-    await db.applicant.update({ where: { caseId }, data: { addressId: address.id } });
-  }
+  const { caseId } = req;
+  // One address per applicant: upsert it and keep the FK in step — read then
+  // conditional write must share ONE transaction, so it's a single req.dbTx call.
+  await req.dbTx(async (db) => {
+    const applicant = await db.applicant.findUniqueOrThrow({ where: { caseId }, select: { addressId: true } });
+    if (applicant.addressId) {
+      await db.address.update({ where: { id: applicant.addressId }, data: { line1, line2, town, postcode } });
+    } else {
+      const address = await db.address.create({ data: { caseId, line1, line2, town, postcode } });
+      await db.applicant.update({ where: { caseId }, data: { addressId: address.id } });
+    }
+  });
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
 

@@ -2,18 +2,19 @@ import type { Response } from "express";
 import {
   type ApplicantWithAddress,
   ApplicationSyncError,
+  commitApplicationSubmission,
   isApplicationComplete,
   loadApplicant,
   loadApplication,
   resolveSponsorNames,
-  submitApplication
+  syncApplicationToCcd
 } from "#case";
 import { requireRole } from "#oidc";
 import { type Application, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 import { cy, en } from "./check-answers.i18n.js";
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
-  const [applicant, application] = await Promise.all([loadApplicant(req.db), loadApplication(req.db)]);
+  const [applicant, application] = await req.dbTx((db) => Promise.all([loadApplicant(db), loadApplication(db)]));
   if (!applicant || !application) {
     return res.status(404).end();
   }
@@ -21,26 +22,24 @@ const getHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
-  const [applicant, application] = await Promise.all([loadApplicant(req.db), loadApplication(req.db)]);
+  const [applicant, application] = await req.dbTx((db) => Promise.all([loadApplicant(db), loadApplication(db)]));
   if (!applicant || !application) {
     return res.status(404).end();
   }
-
   if (!isApplicationComplete(applicant, application)) {
-    return await render(req, res, applicant, application);
+    return render(req, res, applicant, application);
   }
 
   try {
-    await submitApplication(req.user, req.db, req.caseId);
+    // Commit locally, then mirror to CCD. Local is the system of record, so a
+    // CCD-sync failure still proceeds to confirmation; anything else propagates.
+    const submission = await req.dbTx((db) => commitApplicationSubmission(db, req.caseId));
+    await syncApplicationToCcd(req.user, submission);
   } catch (err) {
-    // Local is the system of record: on a CCD-sync failure the submission
-    // still stands (case is AWAITING_SPONSOR), so proceed to confirmation and
-    // log for reconciliation. Anything else is a real fault → propagate.
-    if (err instanceof ApplicationSyncError) {
-      console.error(`CCD sync failed for case ${req.params.caseRef}:`, err.cause);
-    } else {
+    if (!(err instanceof ApplicationSyncError)) {
       throw err;
     }
+    console.error(`CCD sync failed for case ${req.params.caseRef}:`, err.cause);
   }
 
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/confirmation`);

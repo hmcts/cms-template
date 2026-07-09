@@ -12,7 +12,7 @@ const schema = z.object({
 });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
-  const application = await req.db.application.findFirst({ select: { previouslyWorkedAtHmcts: true } });
+  const application = await req.dbTx((db) => db.application.findFirst({ select: { previouslyWorkedAtHmcts: true } }));
   const current = application?.previouslyWorkedAtHmcts;
   render(req, res, { previouslyWorked: current === true ? "yes" : current === false ? "no" : "" }, {});
 };
@@ -24,15 +24,17 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
   }
 
   if (parsed.data.previouslyWorked === "yes") {
-    await req.db.application.update({ where: { caseId: req.caseId }, data: { previouslyWorkedAtHmcts: true } });
+    await req.dbTx((db) => db.application.update({ where: { caseId: req.caseId }, data: { previouslyWorkedAtHmcts: true } }));
     return res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/previous-employment-dates`);
   }
   // Answering No clears any dates entered on a previous Yes — the
-  // "changing your answer clears data" rule (see docs/ticket-6).
-  await req.db.application.update({
-    where: { caseId: req.caseId },
-    data: { previouslyWorkedAtHmcts: false, previousEmploymentFrom: null, previousEmploymentTo: null }
-  });
+  // "changing your answer clears data" rule.
+  await req.dbTx((db) =>
+    db.application.update({
+      where: { caseId: req.caseId },
+      data: { previouslyWorkedAtHmcts: false, previousEmploymentFrom: null, previousEmploymentTo: null }
+    })
+  );
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/experience`);
 };
 

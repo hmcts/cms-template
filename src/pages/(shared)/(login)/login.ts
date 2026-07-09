@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import * as client from "openid-client";
-import { type CmsSession, getOidcClient, oidcRedirectUri, oidcScope } from "#oidc";
+import { getOidcClient, oidcRedirectUri, oidcScope, saveSession } from "#oidc";
 
 /**
  * Kick off the OIDC authorization-code flow with PKCE. Stores the
@@ -9,7 +9,7 @@ import { type CmsSession, getOidcClient, oidcRedirectUri, oidcScope } from "#oid
  * `/oauth2-callback`.
  */
 export const GET = async (req: Request, res: Response) => {
-  const session = req.session as CmsSession;
+  const session = req.session;
   const oidc = getOidcClient();
 
   const returnTo = stringParam(req.query.returnTo);
@@ -37,12 +37,10 @@ export const GET = async (req: Request, res: Response) => {
 
   const authorizeUrl = client.buildAuthorizationUrl(oidc, parameters);
 
-  session.save((err) => {
-    if (err) {
-      return res.status(500).send("Failed to start authentication");
-    }
-    res.redirect(302, authorizeUrl.href);
-  });
+  // Persist the PKCE/nonce state before redirecting — /oauth2-callback reads it
+  // back. A save failure throws to the global errorHandler.
+  await saveSession(session);
+  res.redirect(302, authorizeUrl.href);
 };
 
 export function isSafeReturnTo(value: string | undefined): value is string {

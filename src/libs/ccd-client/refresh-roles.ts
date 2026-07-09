@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import type { CmsSession } from "#oidc";
+import { saveSession } from "#oidc";
 import { resolveRolesForCase } from "./role-resolver.js";
 
 /**
@@ -11,15 +11,13 @@ import { resolveRolesForCase } from "./role-resolver.js";
  * `session.save()` so the cache survives the response.
  */
 export async function refreshAllCaseRoles(req: Request): Promise<void> {
-  const session = req.session as CmsSession;
-  const user = session.user;
+  const user = req.session.user;
   if (!user) {
     return;
   }
 
-  const byCase = await resolveRolesForCase(user.accessToken, user.uid);
-  session.caseRoles = byCase;
-  await saveSession(session);
+  req.session.caseRoles = await resolveRolesForCase(user.accessToken, user.uid);
+  await saveSession(req.session);
 }
 
 /**
@@ -33,7 +31,7 @@ export async function refreshAllCaseRoles(req: Request): Promise<void> {
  * sponsor picks the new role up on their next login.
  */
 export async function refreshCaseRoles(req: Request, caseId: string): Promise<void> {
-  const session = req.session as CmsSession;
+  const { session } = req;
   const user = session.user;
   if (!user) {
     return;
@@ -42,10 +40,4 @@ export async function refreshCaseRoles(req: Request, caseId: string): Promise<vo
   const roles = await resolveRolesForCase(user.accessToken, user.uid, caseId);
   session.caseRoles = { ...(session.caseRoles ?? {}), [caseId]: roles };
   await saveSession(session);
-}
-
-function saveSession(session: CmsSession): Promise<void> {
-  return new Promise((resolve, reject) => {
-    session.save((err) => (err ? reject(err) : resolve()));
-  });
 }

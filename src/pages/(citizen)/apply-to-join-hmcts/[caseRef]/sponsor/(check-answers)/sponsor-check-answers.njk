@@ -1,0 +1,32 @@
+{% extends "_layouts/citizen.njk" %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: back, href: backHref }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+      {{ govukSummaryList({
+        rows: [
+          {
+            key: { text: statementLabel },
+            value: { text: statement },
+            actions: { items: [{ href: changeHref, text: change, visuallyHiddenText: statementLabel }] }
+          }
+        ]
+      }) }}
+
+      <h2 class="govuk-heading-m">{{ submitHeading }}</h2>
+      <p class="govuk-body">{{ submitIntro }}</p>
+      <form method="post" novalidate>
+        {{ govukButton({ text: submit }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

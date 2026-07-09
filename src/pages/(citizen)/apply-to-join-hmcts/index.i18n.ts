@@ -31,7 +31,8 @@ export const en = {
   sponsorStatus: "Status",
   sponsorAction: "Action",
   sponsorProvide: "Provide supporting statement",
-  sponsorComingSoon: "Available soon"
+  sponsorView: "View your statement",
+  sponsorSubmitted: "Statement submitted"
 };
 
 export const cy = {
@@ -47,5 +48,6 @@ export const cy = {
   sponsorStatus: "Statws",
   sponsorAction: "Gweithred",
   sponsorProvide: "Darparu datganiad ategol",
-  sponsorComingSoon: "Ar gael yn fuan"
+  sponsorView: "Gweld eich datganiad",
+  sponsorSubmitted: "Datganiad wedi'i gyflwyno"
 };

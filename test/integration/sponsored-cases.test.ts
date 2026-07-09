@@ -48,14 +48,14 @@ afterAll(async () => {
 describe("listSponsoredCases (withBypass over RLS)", () => {
   it("should return only the cases the citizen sponsors, with applicant name and state", async () => {
     const cases = await listSponsoredCases([CCD_B]);
-    expect(cases).toEqual([{ reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR" }]);
+    expect(cases).toEqual([{ reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: CCD_B, endorsedRoles: [] }]);
   });
 
   it("should resolve multiple sponsored ccd ids and skip unknown ones", async () => {
     const cases = await listSponsoredCases([CCD_B, CCD_C, "ccd-does-not-exist"]);
     expect(cases).toEqual([
-      { reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR" },
-      { reference: "SPON-C", applicantName: "Sam Backer", state: "AWAITING_SPONSOR" }
+      { reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: CCD_B, endorsedRoles: [] },
+      { reference: "SPON-C", applicantName: "Sam Backer", state: "AWAITING_SPONSOR", ccdRef: CCD_C, endorsedRoles: [] }
     ]);
   });
 });

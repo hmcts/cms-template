@@ -3,7 +3,7 @@ import type { CmsUser } from "#oidc";
 import type { Application, ScopedClient } from "#prisma-client";
 import { type ApplicantWithAddress, loadApplicant } from "../applicant/applicant-service.js";
 
-/** The application answers + chosen sponsors for this case (RLS-scoped `req.db`). */
+/** The application answers + chosen sponsors for this case (RLS-scoped, via `req.dbTx`). */
 export function loadApplication(db: ScopedClient): Promise<Application | null> {
   return db.application.findFirst();
 }
@@ -37,29 +37,33 @@ export class ApplicationSyncError extends Error {
 }
 
 /**
- * Submit a completed draft. Self-contained: loads exactly what it needs from
- * the scoped client, so callers don't thread a case graph through.
- *
- * The local database is the system of record (see PROJECT_SPECIFICATION
- * § "Case storage and synchronisation"), so we commit locally FIRST, in one
- * transaction — that write *is* the submission:
- *
- *  1. Local transaction → AWAITING_SPONSOR + dateSubmitted + CcdCaseView.
- *  2. Mirror to CCD: `submitApplication` event + `assignCaseRole` ×2. Both
- *     are downstream sync of the local truth. `assignCaseRole` is idempotent;
- *     the CCD event is not, but a reconciler can tolerate the already-
- *     transitioned state.
- *
- * If step 2 fails the local submission still stands; we raise
- * `ApplicationSyncError` so the caller can log/surface it. We deliberately do
- * NOT roll the local state back to DRAFT — that would contradict "local is
- * the system of record" and lose the user's submission. Reconciliation is out
- * of scope here (no saga — see docs/ticket-6 "Out of scope").
- *
- * Throws `ApplicationNotReadyError` if the draft is incomplete (defence in
- * depth over the check-your-answers guard).
+ * What `commitApplicationSubmission` hands to the CCD sync: everything the
+ * downstream mirror needs, read once inside the local transaction so the sync
+ * step touches no database.
  */
-export async function submitApplication(user: CmsUser, db: ScopedClient, caseId: string): Promise<void> {
+export interface ApplicationSubmission {
+  ccdRef: string;
+  reference: string;
+  firstName: string | null;
+  lastName: string | null;
+  dateSubmitted: Date;
+  sponsor1UserId: string;
+  sponsor2UserId: string;
+}
+
+/**
+ * Commit a completed draft locally. The local database is the system of record
+ * (see PROJECT_SPECIFICATION § "Case storage and synchronisation"), so this
+ * write *is* the submission: AWAITING_SPONSOR + dateSubmitted + CcdCaseView, in
+ * one transaction. Must run inside `req.dbTx(...)` so it commits before the
+ * caller renders/redirects and before the CCD sync — no Postgres connection is
+ * held across the downstream HTTP calls.
+ *
+ * Returns the data `syncApplicationToCcd` needs. Throws `ApplicationNotReadyError`
+ * if the draft is incomplete (defence in depth over the check-answers guard),
+ * before writing anything.
+ */
+export async function commitApplicationSubmission(db: ScopedClient, caseId: string): Promise<ApplicationSubmission> {
   const [applicant, application, caseRow] = await Promise.all([
     loadApplicant(db),
     loadApplication(db),
@@ -74,23 +78,47 @@ export async function submitApplication(user: CmsUser, db: ScopedClient, caseId:
   const { sponsor1UserId, sponsor2UserId } = application;
   const dateSubmitted = new Date();
 
-  await db.$transaction([
+  await Promise.all([
     db.application.updateMany({ where: { caseId }, data: { dateSubmitted } }),
     db.ccdCaseView.updateMany({ where: { caseId }, data: { firstName, lastName, state: "AWAITING_SPONSOR" } }),
     db.case.update({ where: { id: caseId }, data: { state: "AWAITING_SPONSOR" } })
   ]);
 
+  return {
+    ccdRef,
+    reference: caseRow.reference,
+    firstName,
+    lastName,
+    dateSubmitted,
+    sponsor1UserId: sponsor1UserId as string,
+    sponsor2UserId: sponsor2UserId as string
+  };
+}
+
+/**
+ * Mirror a committed submission to CCD: `submitApplication` event + two
+ * `assignCaseRole` calls. Pure downstream sync of the local truth, run AFTER
+ * the local commit and holding no transaction. `assignCaseRole` is idempotent;
+ * the CCD event is not, but a reconciler can tolerate the already-transitioned
+ * state.
+ *
+ * On failure raises `ApplicationSyncError` so the caller can log/surface it.
+ * The local submission still stands — we deliberately do NOT roll it back
+ * (that would contradict "local is the system of record" and lose the user's
+ * submission). Reconciliation is out of scope (no saga).
+ */
+export async function syncApplicationToCcd(user: CmsUser, submission: ApplicationSubmission): Promise<void> {
   try {
     // TODO: ultimately this would be replaced with an indexer
     const ccdDelta: Partial<CcdCaseViewData> = {
-      firstName: firstName ?? undefined,
-      lastName: lastName ?? undefined,
-      dateSubmitted: dateSubmitted.toISOString().slice(0, 10),
-      caseReferenceShort: caseRow.reference
+      firstName: submission.firstName ?? undefined,
+      lastName: submission.lastName ?? undefined,
+      dateSubmitted: submission.dateSubmitted.toISOString().slice(0, 10),
+      caseReferenceShort: submission.reference
     };
-    await submitEvent(user, ccdRef, "submitApplication", ccdDelta, "Application submitted");
-    await assignCaseRole(sponsor1UserId as string, ccdRef, "[SPONSOR_1]");
-    await assignCaseRole(sponsor2UserId as string, ccdRef, "[SPONSOR_2]");
+    await submitEvent(user, submission.ccdRef, "submitApplication", ccdDelta, "Application submitted");
+    await assignCaseRole(submission.sponsor1UserId, submission.ccdRef, "[SPONSOR_1]");
+    await assignCaseRole(submission.sponsor2UserId, submission.ccdRef, "[SPONSOR_2]");
   } catch (cause) {
     throw new ApplicationSyncError(cause);
   }

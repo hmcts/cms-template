@@ -17,7 +17,7 @@ const schema = z.object({
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
   const developers = await listApprovedDevelopers(req.user.uid);
-  const application = await req.db.application.findFirst({ select: { sponsor1UserId: true, sponsor2UserId: true } });
+  const application = await req.dbTx((db) => db.application.findFirst({ select: { sponsor1UserId: true, sponsor2UserId: true } }));
   render(req, res, developers, { sponsor1: application?.sponsor1UserId ?? "", sponsor2: application?.sponsor2UserId ?? "" }, {});
 };
 
@@ -45,10 +45,12 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
     return render(req, res, developers, req.body, errors);
   }
 
-  await req.db.application.update({
-    where: { caseId: req.caseId },
-    data: { sponsor1UserId: sponsor1, sponsor2UserId: sponsor2 }
-  });
+  await req.dbTx((db) =>
+    db.application.update({
+      where: { caseId: req.caseId },
+      data: { sponsor1UserId: sponsor1, sponsor2UserId: sponsor2 }
+    })
+  );
 
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };

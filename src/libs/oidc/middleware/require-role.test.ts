@@ -43,7 +43,7 @@ describe("requireRole", () => {
     const res = makeRes();
     const next = vi.fn() as unknown as NextFunction;
 
-    requireRole("citizen", "solicitor")(req, res, next);
+    requireRole(["citizen", "solicitor"])(req, res, next);
 
     expect(next).toHaveBeenCalledOnce();
   });
@@ -53,22 +53,58 @@ describe("requireRole", () => {
     const res = makeRes();
     const next = vi.fn() as unknown as NextFunction;
 
-    requireRole("citizen", "caseworker")(req, res, next);
+    requireRole(["citizen", "caseworker"])(req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(403);
     expect(next).not.toHaveBeenCalled();
   });
 });
 
-function makeReq(userType: CmsUser["userType"]): Request {
-  return { user: { userType } as CmsUser, originalUrl: "/x" } as unknown as Request;
+describe("requireRole with a case-role requirement", () => {
+  it("should call next when the caller holds a required case role", () => {
+    const req = makeReq("citizen", ["[SPONSOR_1]"]);
+    const res = makeRes();
+    const next = vi.fn() as unknown as NextFunction;
+
+    requireRole("citizen", ["[SPONSOR_1]", "[SPONSOR_2]"])(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it("should 403 when the caller holds no required case role (e.g. [CREATOR] only)", () => {
+    const req = makeReq("citizen", ["[CREATOR]"]);
+    const res = makeRes();
+    const next = vi.fn() as unknown as NextFunction;
+
+    requireRole("citizen", ["[SPONSOR_1]", "[SPONSOR_2]"])(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("should 404 when the case was not resolved (caseRoles undefined)", () => {
+    const req = makeReq("citizen");
+    const res = makeRes();
+    const next = vi.fn() as unknown as NextFunction;
+
+    requireRole("citizen", ["[SPONSOR_1]"])(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(next).not.toHaveBeenCalled();
+  });
+});
+
+function makeReq(userType: CmsUser["userType"], caseRoles?: string[]): Request {
+  return { user: { userType } as CmsUser, originalUrl: "/x", caseRoles } as unknown as Request;
 }
 
 function makeRes() {
   const res = {
     redirect: vi.fn(),
     status: vi.fn(),
-    render: vi.fn()
+    render: vi.fn(),
+    end: vi.fn()
   };
   res.status.mockReturnValue(res);
   return res as unknown as Response & typeof res;

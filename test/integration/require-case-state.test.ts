@@ -1,14 +1,14 @@
 import type { NextFunction, Request, Response } from "express";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { requireCaseState, withCase } from "#prisma-client";
+import { prismaClient, requireCaseState } from "#prisma-client";
 
 const DB_URL = process.env.DATABASE_URL ?? "postgresql://hmcts@localhost:5432/cms_template";
 const admin = new pg.Pool({ connectionString: DB_URL });
 
 const CASE_ID = "33333333-3333-3333-3333-333333333333";
 const CASE_REF = "CASE-RCS-1";
-const USER_SUB = "u-hr-1";
+const USER_UID = "33333333-3333-3333-3333-3333333333aa";
 
 beforeAll(async () => {
   await admin.query("DELETE FROM case_event WHERE case_id = $1", [CASE_ID]);
@@ -26,43 +26,40 @@ beforeEach(async () => {
   await admin.query("UPDATE case_data SET state = 'DRAFT' WHERE id = $1", [CASE_ID]);
 });
 
-describe("requireCaseState against a real Postgres", () => {
-  it("should call next when case is in an allowed state", async () => {
-    const next = vi.fn() as unknown as NextFunction;
-    const res = makeRes();
+// prismaClient() resolves the case from real Postgres and stashes caseState on
+// req; requireCaseState() then gates on it. This exercises the DB-read half
+// (prismaClient) and the state-gate half (requireCaseState) together.
+async function resolveAndGuard(caseRef: string, ...allowed: Parameters<typeof requireCaseState>) {
+  const req = { params: { caseRef }, session: { user: { uid: USER_UID, userType: "citizen" } } } as unknown as Request;
+  const res = makeRes();
+  const next = vi.fn() as unknown as NextFunction;
 
-    await withCase({ id: USER_SUB, roles: ["CREATOR"] }, CASE_ID, async (db) => {
-      const req = { db, params: { caseRef: CASE_REF } } as unknown as Request;
-      await requireCaseState("DRAFT")(req, res, next);
-    });
+  // prismaClient calls next() synchronously once the case is resolved.
+  await prismaClient()(req, res, vi.fn() as unknown as NextFunction);
+  requireCaseState(...allowed)(req, res, next);
+  return { res, next };
+}
+
+describe("prismaClient + requireCaseState against a real Postgres", () => {
+  it("should resolve the case and call next when it is in an allowed state", async () => {
+    const { res, next } = await resolveAndGuard(CASE_REF, "DRAFT");
 
     expect(next).toHaveBeenCalledOnce();
     expect(res.status).not.toHaveBeenCalled();
   });
 
-  it("should 409 + render when case is not in allowed state", async () => {
+  it("should 409 + render when the case is not in an allowed state", async () => {
     await admin.query("UPDATE case_data SET state = 'AWAITING_SPONSOR' WHERE id = $1", [CASE_ID]);
-    const next = vi.fn() as unknown as NextFunction;
-    const res = makeRes();
 
-    await withCase({ id: USER_SUB, roles: ["CREATOR"] }, CASE_ID, async (db) => {
-      const req = { db, params: { caseRef: CASE_REF } } as unknown as Request;
-      await requireCaseState("DRAFT")(req, res, next);
-    });
+    const { res, next } = await resolveAndGuard(CASE_REF, "DRAFT");
 
     expect(res.status).toHaveBeenCalledWith(409);
     expect(res.render).toHaveBeenCalledWith("_errors/case-state-locked", expect.any(Object));
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("should 404 when case reference does not exist", async () => {
-    const next = vi.fn() as unknown as NextFunction;
-    const res = makeRes();
-
-    await withCase({ id: USER_SUB, roles: ["CREATOR"] }, CASE_ID, async (db) => {
-      const req = { db, params: { caseRef: "DOES-NOT-EXIST" } } as unknown as Request;
-      await requireCaseState("DRAFT")(req, res, next);
-    });
+  it("should 404 when the case reference does not exist", async () => {
+    const { res, next } = await resolveAndGuard("DOES-NOT-EXIST", "DRAFT");
 
     expect(res.status).toHaveBeenCalledWith(404);
     expect(next).not.toHaveBeenCalled();

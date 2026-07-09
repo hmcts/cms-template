@@ -1,5 +1,4 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type { CmsSession } from "#oidc";
 
 const AUTH_FLOW_PATHS = new Set(["/login", "/logout", "/logged-out"]);
 
@@ -33,8 +32,7 @@ export function validateExpectedSub(): RequestHandler {
       return next();
     }
 
-    const session = req.session as CmsSession;
-    session.user = undefined;
+    req.session.user = undefined;
     req.user = undefined;
 
     const returnTo = stripQueryParam(req.originalUrl, "expected_sub");

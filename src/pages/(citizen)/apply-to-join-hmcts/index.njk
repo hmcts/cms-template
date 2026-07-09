@@ -1,7 +1,6 @@
 {% extends "_layouts/citizen.njk" %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/table/macro.njk" import govukTable %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -29,13 +28,13 @@
         {% set rows = [] %}
         {% for c in sponsoredCases %}
           {% set actionHtml %}
-            {{ govukButton({
-              text: sponsorProvide,
-              disabled: true,
-              classes: "govuk-!-margin-bottom-0",
-              attributes: { "aria-disabled": "true", title: sponsorComingSoon }
-            }) }}
-            <span class="govuk-hint govuk-!-margin-bottom-0">{{ sponsorComingSoon }}</span>
+            {% if c.canEndorse %}
+              <a class="govuk-link" href="/apply-to-join-hmcts/{{ c.reference }}/sponsor/review">{{ sponsorProvide }}</a>
+            {% elif c.hasEndorsed %}
+              <a class="govuk-link" href="/apply-to-join-hmcts/{{ c.reference }}/sponsor/confirmation">{{ sponsorView }}</a>
+            {% else %}
+              <span class="govuk-hint govuk-!-margin-bottom-0">{{ sponsorSubmitted }}</span>
+            {% endif %}
           {% endset %}
           {% set rows = (rows.push([
             { text: c.applicantName },

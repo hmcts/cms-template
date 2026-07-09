@@ -16,7 +16,7 @@ const schema = z.object({
 });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
-  const applicant = await req.db.applicant.findFirst({ select: { firstName: true, lastName: true } });
+  const applicant = await req.dbTx((db) => db.applicant.findFirst({ select: { firstName: true, lastName: true } }));
   render(req, res, { firstName: applicant?.firstName ?? "", lastName: applicant?.lastName ?? "" }, {});
 };
 
@@ -25,7 +25,7 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
   if (!parsed.success) {
     return render(req, res, req.body, fieldErrors(parsed.error));
   }
-  await req.db.applicant.update({ where: { caseId: req.caseId }, data: parsed.data });
+  await req.dbTx((db) => db.applicant.update({ where: { caseId: req.caseId }, data: parsed.data }));
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
 

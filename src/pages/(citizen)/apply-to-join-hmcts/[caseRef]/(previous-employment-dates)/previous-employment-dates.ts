@@ -8,9 +8,11 @@ const BACK = "previous-employment";
 const NEXT = "experience";
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
-  const application = await req.db.application.findFirst({
-    select: { previouslyWorkedAtHmcts: true, previousEmploymentFrom: true, previousEmploymentTo: true }
-  });
+  const application = await req.dbTx((db) =>
+    db.application.findFirst({
+      select: { previouslyWorkedAtHmcts: true, previousEmploymentFrom: true, previousEmploymentTo: true }
+    })
+  );
   // Only reachable from the Yes branch — direct access after No skips here.
   if (application?.previouslyWorkedAtHmcts !== true) {
     return res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
@@ -43,10 +45,12 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
   if (Object.keys(errors).length > 0 || !from.date || !to.date) {
     return render(req, res, req.body, errors);
   }
-  await req.db.application.update({
-    where: { caseId: req.caseId },
-    data: { previousEmploymentFrom: from.date, previousEmploymentTo: to.date }
-  });
+  await req.dbTx((db) =>
+    db.application.update({
+      where: { caseId: req.caseId },
+      data: { previousEmploymentFrom: from.date, previousEmploymentTo: to.date }
+    })
+  );
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
 

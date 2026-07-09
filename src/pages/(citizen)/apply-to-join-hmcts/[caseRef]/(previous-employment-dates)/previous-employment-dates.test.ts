@@ -15,7 +15,8 @@ const handler = GET[GET.length - 1] as (req: Request, res: Response) => Promise<
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run(body: Record<string, unknown> = {}) {
-  const req = { body, params: { caseRef: "CMS-1" }, db: { application: { update, findFirst } }, caseId: "case-uuid" } as unknown as Request;
+  const db = { application: { update, findFirst } };
+  const req = { body, params: { caseRef: "CMS-1" }, dbTx: (fn: (d: typeof db) => unknown) => fn(db), caseId: "case-uuid" } as unknown as Request;
   const res = { locals: { locale: "en" }, redirect: vi.fn(), render: vi.fn() } as unknown as Response;
   return { req, res };
 }

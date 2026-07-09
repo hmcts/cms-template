@@ -14,8 +14,9 @@ export function translateErrors() {
     const originalRender = res.render.bind(res);
 
     res.render = (view: string, options?: object, callback?: (err: Error, html: string) => void) => {
-      if (options && typeof options === "object" && "errors" in options && "en" in options && "cy" in options) {
-        const { en, cy, errors, ...otherContent } = options as RenderOptions;
+      const opts = options as RenderOptions | undefined;
+      if (opts?.errors && opts.en && opts.cy) {
+        const { en, cy, errors, ...otherContent } = opts;
         const locale = res.locals.locale || "en";
         const picked = (locale === "cy" ? cy : en) ?? en;
         const context = { ...res.locals, ...otherContent };

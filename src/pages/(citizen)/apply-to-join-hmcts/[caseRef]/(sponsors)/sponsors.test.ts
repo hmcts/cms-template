@@ -15,11 +15,12 @@ import { POST } from "./sponsors.js";
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run(body: Record<string, unknown>) {
+  const db = { application: { update, findFirst: vi.fn() } };
   const req = {
     body,
     params: { caseRef: "CMS-1" },
     user: { uid: "me" },
-    db: { application: { update, findFirst: vi.fn() } },
+    dbTx: (fn: (d: typeof db) => unknown) => fn(db),
     caseId: "case-uuid"
   } as unknown as Request;
   const res = { locals: { locale: "en" }, redirect: vi.fn(), render: vi.fn() } as unknown as Response;

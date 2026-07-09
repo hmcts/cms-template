@@ -8,6 +8,9 @@
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "sponsorEndorsement", "UserRole": "[SPONSOR_1]", "CRUD": "CR" },
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "sponsorEndorsement", "UserRole": "[SPONSOR_2]", "CRUD": "CR" },
 
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "sponsorsComplete", "UserRole": "[SPONSOR_1]", "CRUD": "CR" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "sponsorsComplete", "UserRole": "[SPONSOR_2]", "CRUD": "CR" },
+
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "approveApplication", "UserRole": "caseworker-cms", "CRUD": "CR" },
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseEventID": "rejectApplication", "UserRole": "caseworker-cms", "CRUD": "CR" }
 ]

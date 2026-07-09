@@ -1,6 +1,14 @@
 import { type Prisma, prisma } from "./prisma.js";
 
-export type ScopedClient = Prisma.TransactionClient;
+/**
+ * A case-scoped client — an in-flight `withCase` transaction. `$transaction` is
+ * removed from the type on purpose: nesting it grabs a FRESH pool connection
+ * outside the `withCase` scope, so `SET LOCAL ROLE app_user` and the `app.*`
+ * session vars don't apply — RLS is silently skipped and the audit trigger
+ * records a null actor. Batch multiple writes with `Promise.all` on this client
+ * instead; they share the one connection and commit/roll back with the scope.
+ */
+export type ScopedClient = Omit<Prisma.TransactionClient, "$transaction">;
 
 export interface CaseScopedUser {
   id: string;

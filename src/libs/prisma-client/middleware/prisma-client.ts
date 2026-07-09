@@ -1,63 +1,73 @@
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
-import type { AuthenticatedRequest, CmsSession } from "#oidc";
+import type { AuthenticatedRequest } from "#oidc";
 import { type ScopedClient, withCase } from "../db-client.js";
+import type { CaseState } from "../prisma.js";
 import { type PrismaClient, prisma } from "../prisma.js";
 
 declare module "express-serve-static-core" {
-  interface Request {
-    db?: ScopedClient;
-    // The resolved local Case.id (uuid) for the :caseRef in the route.
-    // Set alongside req.db by prismaClient(); lets handlers issue targeted
-    // writes (`where: { caseId }`) instead of relying on RLS + updateMany.
-    caseId?: string;
-  }
   interface Locals {
     unscopedDb: PrismaClient;
   }
 }
 
 /**
+ * Run a unit of DB work in an RLS-scoped transaction that commits when `fn`
+ * returns — so a write is durable before the handler redirects/renders, rather
+ * than at end-of-response. Group reads that must share one snapshot, and
+ * read-then-write pairs that must be atomic, into a single call.
+ */
+export type DbTxRunner = <T>(fn: (db: ScopedClient) => Promise<T>) => Promise<T>;
+
+/**
  * Attach the unscoped Prisma client to `app.locals.unscopedDb` for callers
  * outside the request lifecycle (healthcheck, cron, scripts). Per-request
- * code should use `prismaClient()` and read the scoped client from `req.db`.
+ * code should use `prismaClient()` and run scoped work via `req.dbTx(...)`.
  */
 export function configurePrismaClient(app: Express): void {
   app.locals.unscopedDb = prisma;
 }
 
 /**
- * Wraps the request in `withCase()`. Must run after authentication so that
- * `req.user` is set, and after a route that exposes `caseRef` on
- * `req.params`. The case reference is resolved to its uuid via an
- * unscoped lookup; downstream RLS still enforces every read/write inside
- * `withCase`.
+ * Resolves the `:caseRef` route case ONCE and attaches everything the case
+ * guards and handlers need to `req`: the RLS-scoped transaction runner
+ * (`dbTx`), the local `caseId`, the human `caseRef`, the current
+ * `caseState`, and the caller's `caseRoles` on this case. `requireRole` (case
+ * roles) and `requireCaseState` then decide access off these fields without
+ * re-querying — this middleware is the one place the case row is read.
  *
- * Roles passed to the database are the union of the IDAM-derived user-type
- * role (uppercased, e.g. `CASEWORKER`) and the case roles cached on the
- * session (bracket-wrapped, e.g. `[CREATOR]`). The cache is populated by
- * `refreshAllCaseRoles()` at login and `refreshCaseRoles(req, caseId)`
- * after writes — see `libs/ccd-client/refresh-roles.ts`. This middleware
- * does not call RAS per request.
+ * Must run after authentication (so `req.user` is set) and after a route that
+ * exposes `caseRef` on `req.params`. On a route with no `:caseRef`, or when the
+ * case isn't found, it no-ops (leaves the fields unset); the case guards treat
+ * an unresolved case as 404.
+ *
+ * This does NOT open a transaction that spans the response. Each `dbTx(fn)`
+ * call opens its own short `withCase` transaction and commits when `fn` returns
+ * — before the handler renders or redirects — so a follow-up request never
+ * races an uncommitted write and no connection is pinned across rendering.
+ *
+ * The DB role set is the union of the IDAM-derived user-type role (uppercased,
+ * e.g. `CASEWORKER`) and the bracketed case roles cached on the session
+ * (`refreshAllCaseRoles()` at login, `refreshCaseRoles()` after writes — see
+ * `libs/ccd-client/refresh-roles.ts`). No RAS call per request.
  *
  * See `docs/ACCESS_CONTROL.md` for the three-gate model.
  */
 export function prismaClient(): RequestHandler {
-  return async (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, _res: Response, next: NextFunction) => {
     const caseRefParam = req.params.caseRef;
     const caseRef = Array.isArray(caseRefParam) ? caseRefParam[0] : caseRefParam;
-    const session = req.session as CmsSession;
+    const session = req.session;
     const user = session.user;
 
     if (!caseRef || !user) {
       return next();
     }
 
-    // The case-role cache is keyed by CCD id (what RAS returns as the
-    // assignment's caseId attribute), so resolve the local case's ccdRef to
-    // read it — the local Case.id uuid would never match.
+    // The one case read for the whole request. ccdView.ccdRef is how the
+    // session case-role cache is keyed (RAS returns the CCD id, not our uuid).
     const caseRow = await prisma.case.findUnique({
       where: { reference: caseRef },
-      select: { id: true, ccdView: { select: { ccdRef: true } } }
+      select: { id: true, reference: true, state: true, ccdView: { select: { ccdRef: true } } }
     });
     if (!caseRow) {
       return next();
@@ -66,34 +76,31 @@ export function prismaClient(): RequestHandler {
     const userTypeRole = user.userType.toUpperCase();
     const ccdRef = caseRow.ccdView?.ccdRef;
     const caseRoles = ccdRef ? (session.caseRoles?.[ccdRef] ?? []) : [];
-    const roles = [userTypeRole, ...caseRoles];
 
-    // `uid` (IDAM uuid), not `sub` (email in the simulator) — the audit
-    // trigger casts app.user_id to uuid.
-    try {
-      await withCase({ id: user.uid, roles }, caseRow.id, async (db) => {
-        req.db = db;
-        req.caseId = caseRow.id;
-        await new Promise<void>((resolve, reject) => {
-          res.once("finish", () => resolve());
-          res.once("close", () => resolve());
-          res.once("error", (err) => reject(err));
-          next();
-        });
-      });
-    } catch (err) {
-      next(err);
-    }
+    const scoped = req as RequestWithScopedDb;
+    scoped.caseId = caseRow.id;
+    scoped.caseRef = caseRow.reference;
+    scoped.caseState = caseRow.state;
+    scoped.caseRoles = caseRoles;
+    // `uid` (IDAM uuid), not `sub` (email in the simulator) — the audit trigger
+    // casts app.user_id to uuid. Scope is fixed here; each caller decides its
+    // own transaction boundary via dbTx(fn).
+    scoped.dbTx = (fn) => withCase({ id: user.uid, roles: [userTypeRole, ...caseRoles] }, caseRow.id, fn);
+
+    next();
   };
 }
 
 /**
- * `req.db` / `req.caseId` narrowed to non-optional. Type page handlers
- * against this (or `RequestWithCaseState` from `require-case-state.js`)
- * once mounted after `prismaClient()` in the guard array. Not compiler-
- * verified against the array itself — see `AuthenticatedRequest` for why.
+ * The request as seen once `prismaClient()` has resolved the case: the scoped
+ * transaction runner plus the resolved case fields. Type guards and page
+ * handlers against this once mounted after `prismaClient()` in the guard array.
+ * Not compiler-verified against the array itself — see `AuthenticatedRequest`.
  */
-export interface RequestWithDb extends AuthenticatedRequest {
-  db: ScopedClient;
+export interface RequestWithScopedDb extends AuthenticatedRequest {
+  dbTx: DbTxRunner;
   caseId: string;
+  caseRef: string;
+  caseState: CaseState;
+  caseRoles: string[];
 }

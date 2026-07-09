@@ -13,7 +13,8 @@ import { POST } from "./previous-employment.js";
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
 function run(body: Record<string, unknown>) {
-  const req = { body, params: { caseRef: "CMS-1" }, db: { application: { update } }, caseId: "case-uuid" } as unknown as Request;
+  const db = { application: { update } };
+  const req = { body, params: { caseRef: "CMS-1" }, dbTx: (fn: (d: typeof db) => unknown) => fn(db), caseId: "case-uuid" } as unknown as Request;
   const res = { locals: { locale: "en" }, redirect: vi.fn(), render: vi.fn() } as unknown as Response;
   return { req, res };
 }

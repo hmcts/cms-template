@@ -7,3 +7,9 @@ import type { ZodError } from "zod";
 export function fieldErrors(error: ZodError): Record<string, string> {
   return Object.fromEntries(error.issues.map((issue) => [String(issue.path[0]), issue.message]));
 }
+
+// The first issue's message (a content key) for a single-field schema, or
+// `fallback` if the error somehow carries no issues.
+export function singleFieldError(error: ZodError, fallback = "required"): string {
+  return error.issues[0]?.message ?? fallback;
+}

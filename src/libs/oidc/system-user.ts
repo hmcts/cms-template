@@ -19,9 +19,6 @@ let cached: CachedToken | undefined;
  * token endpoint with the system user's credentials from
  * `config.idam.systemUserSub` / `idam.systemUserPassword`. Memoised in
  * module scope; refreshes when `exp - 30s <= now`.
- *
- * See `docs/ticket-5/SPECIFICATION.md` § "Design context" for why a
- * system user is needed.
  */
 export async function getSystemUserToken(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);

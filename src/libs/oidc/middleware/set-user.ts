@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type { CmsSession, CmsUser } from "../session-user.js";
+import type { CmsUser } from "../session-user.js";
 
 declare module "express-serve-static-core" {
   interface Request {
@@ -14,9 +14,8 @@ declare module "express-serve-static-core" {
  */
 export function setUser(): RequestHandler {
   return (req: Request, _res: Response, next: NextFunction) => {
-    const session = req.session as CmsSession;
-    if (session.user) {
-      req.user = session.user;
+    if (req.session.user) {
+      req.user = req.session.user;
     }
     next();
   };

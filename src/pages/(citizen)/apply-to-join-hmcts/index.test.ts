@@ -95,14 +95,33 @@ describe("citizen dashboard refresh + vouch list", () => {
     expect(listSponsoredCases).toHaveBeenCalledWith(["ccd-s1", "ccd-s2"]);
   });
 
-  it("should pass the resolved sponsored cases to the view", async () => {
+  it("should offer a live endorse link for an AWAITING_SPONSOR case the sponsor has not yet endorsed", async () => {
     findCaseForCitizen.mockResolvedValue({ reference: "CMS-1", state: "APPROVED" });
-    listSponsoredCases.mockResolvedValue([{ reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR" }]);
+    listSponsoredCases.mockResolvedValue([
+      { reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: "ccd-s1", endorsedRoles: [] }
+    ]);
     const { req, res } = run({ "ccd-s1": ["[SPONSOR_1]"] });
     await handler(req, res);
     expect(res.render).toHaveBeenCalledWith(
       "apply-to-join-hmcts/index",
-      expect.objectContaining({ sponsoredCases: [{ reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR" }] })
+      expect.objectContaining({
+        sponsoredCases: [{ reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", canEndorse: true, hasEndorsed: false }]
+      })
+    );
+  });
+
+  it("should show the view/submitted variant once the sponsor has endorsed", async () => {
+    findCaseForCitizen.mockResolvedValue({ reference: "CMS-1", state: "APPROVED" });
+    listSponsoredCases.mockResolvedValue([
+      { reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: "ccd-s1", endorsedRoles: ["[SPONSOR_1]"] }
+    ]);
+    const { req, res } = run({ "ccd-s1": ["[SPONSOR_1]"] });
+    await handler(req, res);
+    expect(res.render).toHaveBeenCalledWith(
+      "apply-to-join-hmcts/index",
+      expect.objectContaining({
+        sponsoredCases: [{ reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", canEndorse: false, hasEndorsed: true }]
+      })
     );
   });
 

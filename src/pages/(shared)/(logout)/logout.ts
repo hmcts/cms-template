@@ -1,7 +1,7 @@
 import config from "config";
 import type { Request, Response } from "express";
 import * as client from "openid-client";
-import { type CmsSession, getOidcClient } from "#oidc";
+import { getOidcClient } from "#oidc";
 
 /**
  * Single-step logout: destroy the local session and forward the browser
@@ -14,13 +14,12 @@ import { type CmsSession, getOidcClient } from "#oidc";
  * the user on /logged-out directly.
  */
 const handler = (req: Request, res: Response) => {
-  const session = req.session as CmsSession;
-  const idToken = session.user?.idToken;
+  const idToken = req.session.user?.idToken;
 
   const callback = currentOrigin(req);
   const target = simulatorMode() ? `${callback}/logged-out` : buildEndSessionUrl(callback, idToken);
 
-  session.destroy(() => {
+  req.session.destroy(() => {
     res.redirect(302, target);
   });
 };
