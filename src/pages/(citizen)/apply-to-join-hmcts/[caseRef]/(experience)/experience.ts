@@ -6,11 +6,11 @@ import { cy, en } from "./experience.i18n.js";
 
 const BACK = "previous-employment";
 const NEXT = "sponsors";
+const MIN = 10;
 const MAX = 2000;
 
-// Messages are content keys resolved against the page content at render time.
 const schema = z.object({
-  experience: z.string().trim().min(1, "required").min(10, "tooShort").max(MAX, "tooLong")
+  experience: z.string().trim().min(1, "required").min(MIN, "tooShort").max(MAX, "tooLong")
 });
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
@@ -28,7 +28,16 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 function render(req: RequestWithCaseState, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
-  res.render("experience", { en, cy, values, errors, maxlength: MAX, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
+  res.render("experience", {
+    en,
+    cy,
+    values,
+    errors,
+    minLength: MIN,
+    maxLength: MAX,
+    maxlength: MAX,
+    backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}`
+  });
 }
 
 export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];

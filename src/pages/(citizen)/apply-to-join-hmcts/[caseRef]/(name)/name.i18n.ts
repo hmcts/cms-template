@@ -1,6 +1,3 @@
-// Function-form content: each locale entry receives the view model as its
-// interpolation context, so the max length is defined once (in name.ts) and
-// woven into the messages here rather than being hardcoded per string.
 export const en = (params: { maxLength: number }) => ({
   title: "What is your name?",
   firstNameLabel: "First name",

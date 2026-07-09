@@ -61,7 +61,7 @@ function parseDob(body: Record<string, unknown>): { date: Date } | { error: stri
 }
 
 function render(req: RequestWithCaseState, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
-  res.render("date-of-birth", { en, cy, values, errors, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
+  res.render("date-of-birth", { en, cy, values, errors, minAge: MIN_AGE, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
 }
 
 export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];
