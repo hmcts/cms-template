@@ -11,7 +11,7 @@ vi.mock("#prisma-client", () => ({
   withBypass: (fn: (db: unknown) => unknown) => fn({ applicant: { findFirst: applicantFindFirst } })
 }));
 
-import { createDraftCase, findDraftCaseForCitizen } from "./case-service.js";
+import { createDraftCase, findCaseForCitizen, findDraftCaseForCitizen } from "./case-service.js";
 
 const user = { uid: "u-1", accessToken: "t" } as never;
 
@@ -62,25 +62,44 @@ describe("createDraftCase", () => {
   });
 });
 
+describe("findCaseForCitizen", () => {
+  it("should return undefined without querying when there is no uid", async () => {
+    expect(await findCaseForCitizen(undefined)).toBeUndefined();
+    expect(applicantFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("should return undefined when the citizen has no case", async () => {
+    applicantFindFirst.mockResolvedValue(null);
+
+    expect(await findCaseForCitizen("u-1")).toBeUndefined();
+    expect(applicantFindFirst).toHaveBeenCalledWith({
+      where: { userId: "u-1" },
+      select: { case: { select: { reference: true, state: true } } }
+    });
+  });
+
+  it("should return the reference and state of the citizen's case", async () => {
+    applicantFindFirst.mockResolvedValue({ case: { reference: "CMS-EXISTING", state: "AWAITING_SPONSOR" } });
+
+    expect(await findCaseForCitizen("u-1")).toEqual({ reference: "CMS-EXISTING", state: "AWAITING_SPONSOR" });
+  });
+});
+
 describe("findDraftCaseForCitizen", () => {
   it("should return undefined without querying when there is no uid", async () => {
     expect(await findDraftCaseForCitizen(undefined)).toBeUndefined();
     expect(applicantFindFirst).not.toHaveBeenCalled();
   });
 
-  it("should return undefined when the citizen has no DRAFT case", async () => {
-    applicantFindFirst.mockResolvedValue(null);
-
-    expect(await findDraftCaseForCitizen("u-1")).toBeUndefined();
-    expect(applicantFindFirst).toHaveBeenCalledWith({
-      where: { userId: "u-1", case: { state: "DRAFT" } },
-      select: { case: { select: { reference: true } } }
-    });
-  });
-
-  it("should return the case reference when a DRAFT case exists", async () => {
-    applicantFindFirst.mockResolvedValue({ case: { reference: "CMS-EXISTING" } });
+  it("should return the reference only when the citizen's case is DRAFT", async () => {
+    applicantFindFirst.mockResolvedValue({ case: { reference: "CMS-EXISTING", state: "DRAFT" } });
 
     expect(await findDraftCaseForCitizen("u-1")).toBe("CMS-EXISTING");
+  });
+
+  it("should return undefined when the citizen's case has moved past DRAFT", async () => {
+    applicantFindFirst.mockResolvedValue({ case: { reference: "CMS-EXISTING", state: "AWAITING_SPONSOR" } });
+
+    expect(await findDraftCaseForCitizen("u-1")).toBeUndefined();
   });
 });

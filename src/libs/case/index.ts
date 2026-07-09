@@ -6,5 +6,5 @@ export {
   loadApplication,
   submitApplication
 } from "./application/application-service.js";
-export { createDraftCase, findDraftCaseForCitizen } from "./case-service.js";
-export { type ApprovedDeveloper, listApprovedDevelopers, resolveSponsorNames } from "./sponsor/sponsor.js";
+export { createDraftCase, findCaseForCitizen, findDraftCaseForCitizen } from "./case-service.js";
+export { type ApprovedDeveloper, listApprovedDevelopers, listSponsoredCases, resolveSponsorNames, type SponsoredCase } from "./sponsor/sponsor.js";

@@ -4,7 +4,7 @@ import { refreshAllCaseRoles } from "#ccd-client";
 import { type CmsSession, type CmsUser, deriveUserType, getOidcClient } from "#oidc";
 
 const HOLDING_PAGE = {
-  citizen: "/apply-to-join-hmcts/start",
+  citizen: "/apply-to-join-hmcts",
   solicitor: "/solicitor",
   caseworker: "/caseworker"
 } as const;
