@@ -1,22 +1,38 @@
 import { assignCaseRole, type CcdCaseViewData, submitEvent } from "#ccd-client";
 import type { CmsUser } from "#oidc";
-import type { Application, ScopedClient } from "#prisma-client";
+import { type Application, CaseState, type ScopedClient } from "#prisma-client";
+import { SPONSOR } from "../access/roles.js";
 import { type ApplicantWithAddress, loadApplicant } from "../applicant/applicant-service.js";
+import { EXPECTED_SPONSORS } from "../sponsor/sponsor.js";
 
-/** The application answers + chosen sponsors for this case (RLS-scoped, via `req.dbTx`). */
+/** The application answers for this case (RLS-scoped, via `req.dbTx`). */
 export function loadApplication(db: ScopedClient): Promise<Application | null> {
   return db.application.findFirst();
 }
 
+/**
+ * The case's sponsor party rows, ordered by rank (Sponsor 1, Sponsor 2, …).
+ * Sponsor membership is service-owned data in `case_party`, not RAS capacity —
+ * see docs/role-rework. Read RLS-scoped, via `req.dbTx`.
+ */
+export function loadSponsorParties(db: ScopedClient): Promise<{ userId: string; rank: number }[]> {
+  return db.caseParty.findMany({ where: { role: "SPONSOR" }, select: { userId: true, rank: true }, orderBy: { rank: "asc" } });
+}
+
+/** The uid of the sponsor holding a given rank (1-based), or undefined. */
+export function sponsorByRank(parties: { userId: string; rank: number }[], rank: number): string | undefined {
+  return parties.find((p) => p.rank === rank)?.userId;
+}
+
 /** Every required answer is present (employment dates only when previously-worked is Yes). */
-export function isApplicationComplete(applicant: ApplicantWithAddress, application: Application): boolean {
+export function isApplicationComplete(applicant: ApplicantWithAddress, application: Application, sponsorCount: number): boolean {
   const nameOk = applicant.firstName && applicant.lastName;
   const dobOk = applicant.dateOfBirth;
   const addressOk = applicant.address?.line1 && applicant.address?.town && applicant.address?.postcode;
   const worked = application.previouslyWorkedAtHmcts;
   const employmentOk = worked === false || (worked === true && application.previousEmploymentFrom && application.previousEmploymentTo);
   const experienceOk = application.experience;
-  const sponsorsOk = application.sponsor1UserId && !!application.sponsor2UserId;
+  const sponsorsOk = sponsorCount === EXPECTED_SPONSORS;
 
   return !!(nameOk && dobOk && addressOk && employmentOk && experienceOk && sponsorsOk);
 }
@@ -47,8 +63,9 @@ export interface ApplicationSubmission {
   firstName: string | null;
   lastName: string | null;
   dateSubmitted: Date;
-  sponsor1UserId: string;
-  sponsor2UserId: string;
+  // The chosen sponsors' uids, ordered by party rank. N-ready (the model
+  // supports any number; the journey still collects two).
+  sponsorUserIds: string[];
 }
 
 /**
@@ -64,24 +81,24 @@ export interface ApplicationSubmission {
  * before writing anything.
  */
 export async function commitApplicationSubmission(db: ScopedClient, caseId: string): Promise<ApplicationSubmission> {
-  const [applicant, application, caseRow] = await Promise.all([
+  const [applicant, application, sponsors, caseRow] = await Promise.all([
     loadApplicant(db),
     loadApplication(db),
+    loadSponsorParties(db),
     db.case.findFirst({ select: { reference: true, ccdView: { select: { ccdRef: true } } } })
   ]);
 
-  if (!applicant || !application || !caseRow?.ccdView?.ccdRef || !isApplicationComplete(applicant, application)) {
+  if (!applicant || !application || !caseRow?.ccdView?.ccdRef || !isApplicationComplete(applicant, application, sponsors.length)) {
     throw new ApplicationNotReadyError("application is not complete");
   }
   const ccdRef = caseRow.ccdView.ccdRef;
   const { firstName, lastName } = applicant;
-  const { sponsor1UserId, sponsor2UserId } = application;
   const dateSubmitted = new Date();
 
   await Promise.all([
     db.application.updateMany({ where: { caseId }, data: { dateSubmitted } }),
-    db.ccdCaseView.updateMany({ where: { caseId }, data: { firstName, lastName, state: "AWAITING_SPONSOR" } }),
-    db.case.update({ where: { id: caseId }, data: { state: "AWAITING_SPONSOR" } })
+    db.ccdCaseView.updateMany({ where: { caseId }, data: { firstName, lastName, state: CaseState.AWAITING_SPONSOR } }),
+    db.case.update({ where: { id: caseId }, data: { state: CaseState.AWAITING_SPONSOR } })
   ]);
 
   return {
@@ -90,8 +107,7 @@ export async function commitApplicationSubmission(db: ScopedClient, caseId: stri
     firstName,
     lastName,
     dateSubmitted,
-    sponsor1UserId: sponsor1UserId as string,
-    sponsor2UserId: sponsor2UserId as string
+    sponsorUserIds: sponsors.map((s) => s.userId)
   };
 }
 
@@ -117,8 +133,13 @@ export async function syncApplicationToCcd(user: CmsUser, submission: Applicatio
       caseReferenceShort: submission.reference
     };
     await submitEvent(user, submission.ccdRef, "submitApplication", ccdDelta, "Application submitted");
-    await assignCaseRole(submission.sponsor1UserId, submission.ccdRef, "[SPONSOR_1]");
-    await assignCaseRole(submission.sponsor2UserId, submission.ccdRef, "[SPONSOR_2]");
+    // Ordering invariant (docs/role-rework): party rows are committed before
+    // this RAS grant; on any future removal, revoke the role before deleting
+    // the party row. Capacity only — the [SPONSOR] grant carries no slot number;
+    // which sponsor a user is lives in `case_party`.
+    for (const uid of submission.sponsorUserIds) {
+      await assignCaseRole(uid, submission.ccdRef, SPONSOR);
+    }
   } catch (cause) {
     throw new ApplicationSyncError(cause);
   }

@@ -8,8 +8,7 @@
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingSponsor", "UserRole": "caseworker-cms-solicitor", "CRUD": "R" },
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingSponsor", "UserRole": "caseworker-cms", "CRUD": "CRU" },
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingSponsor", "UserRole": "[CREATOR]", "CRUD": "R" },
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingSponsor", "UserRole": "[SPONSOR_1]", "CRUD": "RU" },
-  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingSponsor", "UserRole": "[SPONSOR_2]", "CRUD": "RU" },
+  { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingSponsor", "UserRole": "[SPONSOR]", "CRUD": "RU" },
 
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingReview", "UserRole": "caseworker-cms", "CRUD": "CRU" },
   { "LiveFrom": "01/01/2024", "CaseTypeID": "CMS", "CaseStateID": "AwaitingReview", "UserRole": "citizen", "CRUD": "R" },

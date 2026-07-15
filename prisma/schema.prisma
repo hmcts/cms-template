@@ -42,6 +42,7 @@ model Case {
   application          Application?
   applicant            Applicant?
   supportingStatements SupportingStatement[]
+  parties              CaseParty[]
   review               Review?
   ccdView              CcdCaseView?
 
@@ -49,11 +50,41 @@ model Case {
 }
 
 /// @case-scoped
+/// @owner-role [CREATOR]
+/// The service-owned party index: which user holds which party slot on a case.
+/// Gate 2b — party membership, resolved unscoped per request into app.party_ids
+/// (see docs/ACCESS_CONTROL.md). Capacity (`[SPONSOR]`) still comes from RAS.
+/// This table IS the access-control input, so only the case [CREATOR] may read
+/// or mutate membership (@owner-role); a [SPONSOR] session cannot touch it.
+model CaseParty {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @map("case_id") @db.Uuid
+
+  /// Party role within the case. Only 'SPONSOR' today.
+  role String
+  /// Display/order slot (Sponsor 1 of 2). Not an access-control input.
+  rank Int
+
+  /// IDAM uid of the member. Written by the creator at sponsor-selection
+  /// time; read by the resolver (unscoped) to compute app.party_ids.
+  /// @access CREATOR:CR
+  userId String @map("user_id")
+
+  case                 Case                  @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  supportingStatements SupportingStatement[]
+
+  @@unique([caseId, role, rank])
+  @@unique([caseId, role, userId])
+  @@index([userId])
+  @@map("case_party")
+}
+
+/// @case-scoped
 model Application {
   id     String @id @default(uuid()) @db.Uuid
   caseId String @unique @map("case_id") @db.Uuid
 
-  /// @access CREATOR:CRU,SPONSOR_1:R,SPONSOR_2:R
+  /// @access CREATOR:CRU,SPONSOR:R
   experience String?
 
   /// @access CREATOR:CRU
@@ -63,10 +94,7 @@ model Application {
   /// @access CREATOR:CRU
   previousEmploymentTo    DateTime? @map("previous_employment_to") @db.Date
 
-  /// @access CREATOR:CRU
-  sponsor1UserId String? @map("sponsor1_user_id")
-  /// @access CREATOR:CRU
-  sponsor2UserId String? @map("sponsor2_user_id")
+  // Sponsor membership lives in `case_party`, not here — see docs/role-rework.
 
   dateSubmitted      DateTime?         @map("date_submitted")
   solicitorDetailsId String?           @unique @map("solicitor_details_id") @db.Uuid
@@ -82,9 +110,9 @@ model Applicant {
   id     String @id @default(uuid()) @db.Uuid
   caseId String @unique @map("case_id") @db.Uuid
 
-  /// @access CREATOR:CRU,SPONSOR_1:R,SPONSOR_2:R
+  /// @access CREATOR:CRU,SPONSOR:R
   firstName   String?   @map("first_name")
-  /// @access CREATOR:CRU,SPONSOR_1:R,SPONSOR_2:R
+  /// @access CREATOR:CRU,SPONSOR:R
   lastName    String?   @map("last_name")
   /// @access CREATOR:CRU
   email       String?
@@ -148,16 +176,24 @@ model SupportingStatement {
   id     String @id @default(uuid()) @db.Uuid
   caseId String @map("case_id") @db.Uuid
 
-  /// @row-role
-  role    String
+  /// The sponsor party this statement belongs to. Row visibility is by party
+  /// membership, not capacity — see docs/role-rework and docs/CASE_FIELD_ACCESS.md.
+  /// @row-party
+  partyId String @map("party_id") @db.Uuid
   content String
+
+  /// Set when the sponsor CONFIRMS on check-answers, not when the draft is
+  /// saved on the statement page. Endorsement completion counts confirmed
+  /// statements only, so an unconfirmed draft cannot flip the case to
+  /// AWAITING_REVIEW and lock the other sponsor out. See docs/role-rework.
+  submittedAt DateTime? @map("submitted_at")
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  case  Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  party CaseParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
 
-  @@index([caseId])
-  @@index([caseId, role])
+  @@unique([caseId, partyId])
   @@map("supporting_statement")
 }
 
@@ -201,9 +237,10 @@ model CaseEvent {
   caseId     String   @map("case_id") @db.Uuid
   revision   BigInt
   eventId    String   @map("event_id")
-  actor      String   @db.Uuid
-  actorRoles String[] @map("actor_roles")
-  occurredAt DateTime @default(now()) @map("occurred_at")
+  actor        String   @db.Uuid
+  actorRoles   String[] @map("actor_roles")
+  actorParties String[] @map("actor_parties") @db.Uuid
+  occurredAt   DateTime @default(now()) @map("occurred_at")
   tableName  String   @map("table_name")
   op         AuditOp
   rowId      String   @map("row_id") @db.Uuid

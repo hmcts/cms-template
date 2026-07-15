@@ -22,7 +22,7 @@ interface RasResponse {
  *       specific case. Used after createCase / assignCaseRole to
  *       refresh just one entry of the session cache.
  *
- * Returns bracket-wrapped strings (`[CREATOR]`, `[SPONSOR_1]`, …);
+ * Returns bracket-wrapped strings (`[CREATOR]`, `[SPONSOR]`, …);
  * the database treats them as opaque strings per ACCESS_CONTROL.md.
  *
  * `accessToken` is the IDAM bearer the request is made under. For

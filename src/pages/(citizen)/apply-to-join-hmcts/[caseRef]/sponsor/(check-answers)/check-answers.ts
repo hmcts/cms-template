@@ -1,10 +1,17 @@
 import type { Response } from "express";
-import { ApplicationSyncError, commitEndorsement, loadStatementContent, sponsorEndorsementStatus, syncEndorsementToCcd } from "#case";
+import {
+  ApplicationNotReadyError,
+  ApplicationSyncError,
+  commitEndorsement,
+  confirmEndorsement,
+  loadStatementContent,
+  SPONSOR,
+  sponsorEndorsementStatus,
+  syncEndorsementToCcd
+} from "#case";
 import { requireRole } from "#oidc";
-import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { CaseState, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 import { cy, en } from "./check-answers.i18n.js";
-
-const SPONSOR_ROLES = ["[SPONSOR_1]", "[SPONSOR_2]"];
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
   const content = await req.dbTx((db) => loadStatementContent(db));
@@ -12,22 +19,27 @@ const getHandler = async (req: RequestWithCaseState, res: Response) => {
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
-  const statement = await req.dbTx((db) => loadStatementContent(db));
-  if (!statement?.trim()) {
+  const partyId = req.parties[0];
+  if (!partyId) {
     return res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/sponsor/statement`);
   }
 
-  // Cross-role completion check (withBypass) runs BEFORE the scoped transaction
-  // so the two connections are never held at once. The exactly-once transition
-  // decision is made inside commitEndorsement, not off this read.
-  const status = await sponsorEndorsementStatus(req.caseId);
-
   try {
-    // Commit the endorsement locally, then mirror to CCD. Local is the system
-    // of record, so a CCD-sync failure still proceeds to confirmation.
-    const result = await req.dbTx((db) => commitEndorsement(db, req.caseId, status));
+    // Stamp the caller's own confirmation (submittedAt) — this is what counts
+    // toward completion, not the earlier draft save (F6, docs/role-rework). The
+    // completion check then runs AFTER that commit so it counts this sponsor;
+    // the exactly-once transition decision is made inside commitEndorsement via
+    // a state-guarded update, not off this read.
+    const ccdRef = await req.dbTx((db) => confirmEndorsement(db, req.caseId, partyId));
+    const status = await sponsorEndorsementStatus(req.caseId);
+    const result = await req.dbTx((db) => commitEndorsement(db, req.caseId, ccdRef, status));
     await syncEndorsementToCcd(req.user, result);
   } catch (err) {
+    if (err instanceof ApplicationNotReadyError) {
+      return res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/sponsor/statement`);
+    }
+    // Local is the system of record, so a CCD-sync failure still proceeds to
+    // confirmation; anything else propagates.
     if (!(err instanceof ApplicationSyncError)) {
       throw err;
     }
@@ -46,6 +58,6 @@ function render(req: RequestWithCaseState, res: Response, statement: string): vo
   });
 }
 
-const guards = [prismaClient(), requireRole("citizen", SPONSOR_ROLES), requireCaseState("AWAITING_SPONSOR")];
+const guards = [prismaClient(), requireRole("citizen", [SPONSOR]), requireCaseState(CaseState.AWAITING_SPONSOR)];
 export const GET = [...guards, getHandler];
 export const POST = [...guards, postHandler];

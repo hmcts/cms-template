@@ -1,7 +1,7 @@
 import type { Response } from "express";
 import { z } from "zod";
 import { requireRole } from "#oidc";
-import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { CaseState, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 import { fieldErrors } from "#zod-validation";
 import { cy, en } from "./home-address.i18n.js";
 
@@ -53,5 +53,5 @@ function render(req: RequestWithCaseState, res: Response, values: Record<string,
   res.render("home-address", { en, cy, values, errors, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
 }
 
-export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];
-export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), postHandler];
+export const GET = [requireRole("citizen"), prismaClient(), requireCaseState(CaseState.DRAFT), getHandler];
+export const POST = [requireRole("citizen"), prismaClient(), requireCaseState(CaseState.DRAFT), postHandler];

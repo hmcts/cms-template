@@ -6,7 +6,8 @@ const address = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn() }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {}
+  requireCaseState: () => () => {},
+  CaseState: { DRAFT: "DRAFT", AWAITING_SPONSOR: "AWAITING_SPONSOR", AWAITING_REVIEW: "AWAITING_REVIEW", APPROVED: "APPROVED", REJECTED: "REJECTED" }
 }));
 
 import { POST } from "./home-address.js";

@@ -6,8 +6,8 @@
 # from the `roleconfig/` classpath directory inside its jar (a hard-coded
 # path, read once at boot — no env override). It only knows the roles
 # HMCTS jurisdictions have contributed to the am-role-assignment-service
-# repo. Our project-specific [SPONSOR_1]/[SPONSOR_2] roles aren't in it,
-# so RAS rejects them with 422 at the pattern-validation stage.
+# repo. Our project-specific [SPONSOR] role isn't in it, so RAS rejects
+# it with 422 at the pattern-validation stage.
 #
 # The production-correct fix is a role_dtsse.json PR'd into the RAS repo
 # (same as role_civil.json etc). Locally we can't do that, so we splice

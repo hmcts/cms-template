@@ -17,6 +17,7 @@ Output is a single `db-access.sql` file, wrapped in `BEGIN; … COMMIT;`. Re-run
 | `/// @case-scoped`                      | model | RLS policies using `case_id = app_case()`; attach `audit_case_scoped_table` trigger. |
 | `/// @case-scoped via=id`               | model | Same but compare `id = app_case()` (root case table). |
 | `/// @row-role`                         | field | Adds `<col> = ANY(app_roles())` to every policy on the model. At most one per model. |
+| `/// @row-party`                        | field | Adds `<col> = ANY(app_parties())` to every policy on the model. At most one per model; mutually exclusive with `@row-role`. |
 | `/// @access ROLE:CRU[,ROLE2:R]`        | field | Drives `column_role_access` seed, masking view, and INSTEAD OF trigger. Letters `C`/`R`/`U`. |
 | `/// @insert-with-check true`           | model | Overrides the INSERT policy's `WITH CHECK` clause to literal `true`. Used by `case_event`. |
 | `/// @no-audit`                         | model | Skip the audit trigger on this table (avoid recursion when the table *is* the audit log). |

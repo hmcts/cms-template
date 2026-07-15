@@ -26,21 +26,21 @@ describe("assignCaseRole", () => {
   it("should POST /case-users with the case_users payload", async () => {
     mockCcdResponse();
 
-    await assignCaseRole("sponsor-sub", "1779800000000001", "[SPONSOR_1]");
+    await assignCaseRole("sponsor-sub", "1779800000000001", "[SPONSOR]");
 
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(url).toMatch(/\/case-users$/);
     expect(init.method).toBe("POST");
     const body = JSON.parse(init.body);
     expect(body).toEqual({
-      case_users: [{ case_id: "1779800000000001", user_id: "sponsor-sub", case_role: "[SPONSOR_1]" }]
+      case_users: [{ case_id: "1779800000000001", user_id: "sponsor-sub", case_role: "[SPONSOR]" }]
     });
   });
 
   it("should authenticate as the system user with an S2S token", async () => {
     mockCcdResponse();
 
-    await assignCaseRole("a", "b", "[SPONSOR_2]");
+    await assignCaseRole("a", "b", "[SPONSOR]");
 
     const headers = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers;
     expect(headers.Authorization).toBe("Bearer system-user-token");
@@ -51,6 +51,6 @@ describe("assignCaseRole", () => {
     mockCcdResponse(403);
     const { CcdClientError } = await import("./http.js");
 
-    await expect(assignCaseRole("a", "b", "[SPONSOR_1]")).rejects.toBeInstanceOf(CcdClientError);
+    await expect(assignCaseRole("a", "b", "[SPONSOR]")).rejects.toBeInstanceOf(CcdClientError);
   });
 });

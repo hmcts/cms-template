@@ -3,8 +3,8 @@ import { getSystemUserToken } from "#oidc";
 import { ccdRequest } from "./http.js";
 
 /**
- * Assign a CCD case role (`[SPONSOR_1]`, `[SPONSOR_2]`, …) to a user on
- * a case via CCD data-store's `POST /case-users` endpoint.
+ * Assign a CCD case role (`[SPONSOR]`, …) to a user on a case via CCD
+ * data-store's `POST /case-users` endpoint.
  *
  * Why go through CCD rather than RAS directly:
  * RAS's Drools rules only approve case-role *writes* from the S2S

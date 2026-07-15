@@ -17,7 +17,7 @@ Case roles (granted by RAS — bracket-wrapped per `docs/ACCESS_CONTROL.md`):
 | Role | Granted to |
 |---|---|
 | `[CREATOR]` | The user who started the application (CCD auto-assigns on `createCase`) |
-| `[SPONSOR_1]`, `[SPONSOR_2]` | The two sponsors chosen at submit time (the cms-template calls `assignCaseRole` from the submit handler — ticket 8) |
+| `[SPONSOR]` | Each sponsor chosen at submit time (the cms-template calls `assignCaseRole` per sponsor from the submit handler). Capacity only — *which* sponsor a user is lives in the service-owned `case_party` table, not the role. See `docs/role-rework`. |
 
 ## States
 

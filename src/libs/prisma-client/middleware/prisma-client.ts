@@ -77,15 +77,27 @@ export function prismaClient(): RequestHandler {
     const ccdRef = caseRow.ccdView?.ccdRef;
     const caseRoles = ccdRef ? (session.caseRoles?.[ccdRef] ?? []) : [];
 
+    // Gate 2b — the caller's case_party rows on this case. Service-owned, so
+    // it's local truth (no RAS/network call, no session cache): one indexed
+    // unscoped read, mirroring the reference→uuid lookup above. RLS still
+    // enforces every read/write inside withCase(). See docs/ACCESS_CONTROL.md.
+    const partyIds = (
+      await prisma.caseParty.findMany({
+        where: { caseId: caseRow.id, userId: user.uid },
+        select: { id: true }
+      })
+    ).map((p) => p.id);
+
     const scoped = req as RequestWithScopedDb;
     scoped.caseId = caseRow.id;
     scoped.caseRef = caseRow.reference;
     scoped.caseState = caseRow.state;
     scoped.caseRoles = caseRoles;
+    scoped.parties = partyIds;
     // `uid` (IDAM uuid), not `sub` (email in the simulator) — the audit trigger
     // casts app.user_id to uuid. Scope is fixed here; each caller decides its
     // own transaction boundary via dbTx(fn).
-    scoped.dbTx = (fn) => withCase({ id: user.uid, roles: [userTypeRole, ...caseRoles] }, caseRow.id, fn);
+    scoped.dbTx = (fn) => withCase({ id: user.uid, roles: [userTypeRole, ...caseRoles], parties: partyIds }, caseRow.id, fn);
 
     next();
   };
@@ -103,4 +115,7 @@ export interface RequestWithScopedDb extends AuthenticatedRequest {
   caseRef: string;
   caseState: CaseState;
   caseRoles: string[];
+  // The caller's case_party row ids on this case (gate 2b). Passed into
+  // withCase as app.party_ids and consumed by @row-party policies.
+  parties: string[];
 }

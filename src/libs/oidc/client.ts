@@ -16,6 +16,19 @@ const SIMULATOR_USERS = [
     surname: "User",
     password: "changeme-local",
     roles: [{ code: "caseworker-cms" }, { code: "caseworker" }, { code: "caseworker-ras-validation" }]
+  },
+  // ccd-data-store-api's OWN system user (its image default
+  // `data.store.idam.system.user@gmail.com`). On every createCase / submitEvent
+  // the data-store fetches an IDAM token for this account to call back into
+  // IDAM/RAS. The simulator only seeds users POSTed to /testing-support/accounts
+  // (SIMULATOR_OIDC_USERS_* don't register for token grants), so without this
+  // entry every case create fails 401 and the citizen journey can't start.
+  {
+    email: "data.store.idam.system.user@gmail.com",
+    forename: "Data",
+    surname: "Store",
+    password: "password",
+    roles: [{ code: "caseworker" }]
   }
 ];
 

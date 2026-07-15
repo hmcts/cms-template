@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const findCaseForCitizen = vi.hoisted(() => vi.fn());
 const listSponsoredCases = vi.hoisted(() => vi.fn());
 const refreshAllCaseRoles = vi.hoisted(() => vi.fn());
-vi.mock("#case", () => ({ findCaseForCitizen, listSponsoredCases }));
+vi.mock("#case", () => ({ findCaseForCitizen, listSponsoredCases, SPONSOR: "[SPONSOR]" }));
 vi.mock("#ccd-client", () => ({ refreshAllCaseRoles }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 
@@ -78,29 +78,29 @@ describe("citizen dashboard refresh + vouch list", () => {
   it("should still render when the role refresh throws (falls back to cached roles)", async () => {
     findCaseForCitizen.mockResolvedValue({ reference: "CMS-1", state: "APPROVED" });
     refreshAllCaseRoles.mockRejectedValue(new Error("RAS down"));
-    const { req, res } = run({ "ccd-9": ["[SPONSOR_1]"] });
+    const { req, res } = run({ "ccd-9": ["[SPONSOR]"] });
     await handler(req, res);
     expect(res.render).toHaveBeenCalled();
-    expect(listSponsoredCases).toHaveBeenCalledWith(["ccd-9"]);
+    expect(listSponsoredCases).toHaveBeenCalledWith("me", ["ccd-9"]);
   });
 
-  it("should select only ccd ids granting a sponsor role, excluding [CREATOR]-only", async () => {
+  it("should select only ccd ids granting the sponsor role, excluding [CREATOR]-only", async () => {
     findCaseForCitizen.mockResolvedValue({ reference: "CMS-1", state: "APPROVED" });
     const { req, res } = run({
       "ccd-own": ["[CREATOR]"],
-      "ccd-s1": ["[SPONSOR_1]"],
-      "ccd-s2": ["[SPONSOR_2]"]
+      "ccd-s1": ["[SPONSOR]"],
+      "ccd-s2": ["[SPONSOR]"]
     });
     await handler(req, res);
-    expect(listSponsoredCases).toHaveBeenCalledWith(["ccd-s1", "ccd-s2"]);
+    expect(listSponsoredCases).toHaveBeenCalledWith("me", ["ccd-s1", "ccd-s2"]);
   });
 
   it("should offer a live endorse link for an AWAITING_SPONSOR case the sponsor has not yet endorsed", async () => {
     findCaseForCitizen.mockResolvedValue({ reference: "CMS-1", state: "APPROVED" });
     listSponsoredCases.mockResolvedValue([
-      { reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: "ccd-s1", endorsedRoles: [] }
+      { reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: "ccd-s1", callerHasEndorsed: false }
     ]);
-    const { req, res } = run({ "ccd-s1": ["[SPONSOR_1]"] });
+    const { req, res } = run({ "ccd-s1": ["[SPONSOR]"] });
     await handler(req, res);
     expect(res.render).toHaveBeenCalledWith(
       "apply-to-join-hmcts/index",
@@ -113,9 +113,9 @@ describe("citizen dashboard refresh + vouch list", () => {
   it("should show the view/submitted variant once the sponsor has endorsed", async () => {
     findCaseForCitizen.mockResolvedValue({ reference: "CMS-1", state: "APPROVED" });
     listSponsoredCases.mockResolvedValue([
-      { reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: "ccd-s1", endorsedRoles: ["[SPONSOR_1]"] }
+      { reference: "CMS-2", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: "ccd-s1", callerHasEndorsed: true }
     ]);
-    const { req, res } = run({ "ccd-s1": ["[SPONSOR_1]"] });
+    const { req, res } = run({ "ccd-s1": ["[SPONSOR]"] });
     await handler(req, res);
     expect(res.render).toHaveBeenCalledWith(
       "apply-to-join-hmcts/index",
@@ -129,6 +129,6 @@ describe("citizen dashboard refresh + vouch list", () => {
     findCaseForCitizen.mockResolvedValue({ reference: "CMS-1", state: "APPROVED" });
     const { req, res } = run({ "ccd-own": ["[CREATOR]"] });
     await handler(req, res);
-    expect(listSponsoredCases).toHaveBeenCalledWith([]);
+    expect(listSponsoredCases).toHaveBeenCalledWith("me", []);
   });
 });

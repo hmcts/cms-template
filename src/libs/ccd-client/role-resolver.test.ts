@@ -9,8 +9,8 @@ vi.mock("#s2s", () => ({ getS2sToken: vi.fn(async () => "s2s-token") }));
 const RAS_RESPONSE = {
   roleAssignmentResponse: [
     { roleName: "[CREATOR]", attributes: { caseId: "case-1" } },
-    { roleName: "[SPONSOR_1]", attributes: { caseId: "case-2" } },
-    { roleName: "[SPONSOR_2]", attributes: { caseId: "case-1" } }
+    { roleName: "[SPONSOR]", attributes: { caseId: "case-2" } },
+    { roleName: "[SPONSOR]", attributes: { caseId: "case-1" } }
   ]
 };
 
@@ -39,8 +39,8 @@ describe("resolveRolesForCase", () => {
     const result = await resolveRolesForCase("bearer-token", "user-1");
 
     expect(result).toEqual({
-      "case-1": ["[CREATOR]", "[SPONSOR_2]"],
-      "case-2": ["[SPONSOR_1]"]
+      "case-1": ["[CREATOR]", "[SPONSOR]"],
+      "case-2": ["[SPONSOR]"]
     });
 
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
@@ -56,7 +56,7 @@ describe("resolveRolesForCase", () => {
 
     const result = await resolveRolesForCase("bearer-token", "user-1", "case-1");
 
-    expect(result).toEqual(["[CREATOR]", "[SPONSOR_2]"]);
+    expect(result).toEqual(["[CREATOR]", "[SPONSOR]"]);
 
     const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(JSON.parse(init.body).attributes).toEqual({ caseId: ["case-1"] });

@@ -6,7 +6,8 @@ const findFirst = vi.hoisted(() => vi.fn());
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {}
+  requireCaseState: () => () => {},
+  CaseState: { DRAFT: "DRAFT", AWAITING_SPONSOR: "AWAITING_SPONSOR", AWAITING_REVIEW: "AWAITING_REVIEW", APPROVED: "APPROVED", REJECTED: "REJECTED" }
 }));
 
 import { GET, POST } from "./previous-employment-dates.js";

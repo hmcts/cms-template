@@ -13,7 +13,14 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    ignoreHTTPSErrors: true
+    ignoreHTTPSErrors: true,
+    // Chromium needs --no-sandbox in containers, and --disable-software-rasterizer
+    // (alongside --disable-gpu) to stop the renderer hanging where no GPU/GL is
+    // available (e.g. this devcontainer) — without it, page loads and DOM reads
+    // time out. All four flags are no-ops on a normal desktop.
+    launchOptions: {
+      args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-software-rasterizer"]
+    }
   },
   projects: [{ name: "chrome", use: { ...devices["Desktop Chrome"] } }]
 });

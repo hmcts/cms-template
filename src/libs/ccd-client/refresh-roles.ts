@@ -27,8 +27,8 @@ export async function refreshAllCaseRoles(req: Request): Promise<void> {
  * user a new role on a case.
  *
  * Assignments granted to *other* users (e.g. `assignCaseRole` for a
- * sponsor) don't need to refresh the current session — the affected
- * sponsor picks the new role up on their next login.
+ * sponsor's `[SPONSOR]` grant) don't need to refresh the current session —
+ * the affected sponsor picks the new role up on their next login.
  */
 export async function refreshCaseRoles(req: Request, caseId: string): Promise<void> {
   const { session } = req;

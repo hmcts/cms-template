@@ -70,7 +70,7 @@ async function dismissCookieBanner(page: Page): Promise<void> {
 
 // Drive a fresh applicant through the ticket-6 journey to submission, picking
 // the two given developers as sponsors — the only path that writes real RAS
-// [SPONSOR_1|2] grants. Returns the applicant's case reference.
+// [SPONSOR] grants (one per sponsor). Returns the applicant's case reference.
 async function submitApplicationSelectingSponsors(browser: Browser, sponsor1Uid: string, sponsor2Uid: string): Promise<string> {
   const context = await browser.newContext();
   const page = await context.newPage();

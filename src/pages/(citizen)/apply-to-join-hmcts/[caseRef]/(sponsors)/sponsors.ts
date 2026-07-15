@@ -1,8 +1,8 @@
 import type { Response } from "express";
 import { z } from "zod";
-import { type ApprovedDeveloper, listApprovedDevelopers } from "#case";
+import { type ApprovedDeveloper, listApprovedDevelopers, loadSponsorParties, sponsorByRank } from "#case";
 import { requireRole } from "#oidc";
-import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { CaseState, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 import { fieldErrors } from "#zod-validation";
 import { cy, en } from "./sponsors.i18n.js";
 
@@ -17,8 +17,8 @@ const schema = z.object({
 
 const getHandler = async (req: RequestWithCaseState, res: Response) => {
   const developers = await listApprovedDevelopers(req.user.uid);
-  const application = await req.dbTx((db) => db.application.findFirst({ select: { sponsor1UserId: true, sponsor2UserId: true } }));
-  render(req, res, developers, { sponsor1: application?.sponsor1UserId ?? "", sponsor2: application?.sponsor2UserId ?? "" }, {});
+  const parties = await req.dbTx((db) => loadSponsorParties(db));
+  render(req, res, developers, { sponsor1: sponsorByRank(parties, 1) ?? "", sponsor2: sponsorByRank(parties, 2) ?? "" }, {});
 };
 
 const postHandler = async (req: RequestWithCaseState, res: Response) => {
@@ -45,12 +45,37 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
     return render(req, res, developers, req.body, errors);
   }
 
-  await req.dbTx((db) =>
-    db.application.update({
-      where: { caseId: req.caseId },
-      data: { sponsor1UserId: sponsor1, sponsor2UserId: sponsor2 }
-    })
-  );
+  // Write the two sponsor party rows in one transaction. Lock the case row
+  // FOR UPDATE first: this serialises concurrent submits (a double-click no
+  // longer races two delete-then-create pairs into a unique-violation — F7)
+  // AND closes the race with application submission, which locks the same row
+  // when it flips the state (F8). If the case has left DRAFT, membership is
+  // frozen — bail rather than write picks that the already-granted RAS roles
+  // wouldn't match. `requireCaseState` upstream reads a pre-gate snapshot; this
+  // re-check inside the locked transaction is the authoritative one.
+  // Upsert per (caseId, role, rank) keeps the write idempotent (docs/role-rework).
+  const stillDraft = await req.dbTx(async (db) => {
+    const [row] = await db.$queryRaw<{ state: CaseState }[]>`SELECT state FROM case_data WHERE id = ${req.caseId}::uuid FOR UPDATE`;
+    if (!row || row.state !== CaseState.DRAFT) {
+      return false;
+    }
+    const upsertRank = (rank: number, userId: string) =>
+      db.caseParty.upsert({
+        where: { caseId_role_rank: { caseId: req.caseId, role: "SPONSOR", rank } },
+        update: { userId },
+        create: { caseId: req.caseId, role: "SPONSOR", rank, userId }
+      });
+    // Clear a prior pick that now moves to the other rank before upserting, so
+    // the (caseId, role, userId) unique constraint can't collide mid-write.
+    await db.caseParty.deleteMany({ where: { caseId: req.caseId, role: "SPONSOR", userId: { in: [sponsor1, sponsor2] } } });
+    await upsertRank(1, sponsor1);
+    await upsertRank(2, sponsor2);
+    return true;
+  });
+
+  if (!stillDraft) {
+    return res.redirect(302, "/apply-to-join-hmcts");
+  }
 
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/${NEXT}`);
 };
@@ -74,5 +99,5 @@ function render(
   });
 }
 
-export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];
-export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), postHandler];
+export const GET = [requireRole("citizen"), prismaClient(), requireCaseState(CaseState.DRAFT), getHandler];
+export const POST = [requireRole("citizen"), prismaClient(), requireCaseState(CaseState.DRAFT), postHandler];

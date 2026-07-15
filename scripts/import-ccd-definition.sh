@@ -87,7 +87,7 @@ echo "==> Registering AccessProfiles (user types + case roles)..."
 # ccd-definition-store-api's user_role table. PUT /api/user-role creates
 # or updates entries. Run before /import; otherwise the upload fails
 # with "Invalid AccessProfile X for case type ...".
-for role in citizen caseworker-cms-solicitor caseworker-cms "[CREATOR]" "[SPONSOR_1]" "[SPONSOR_2]"; do
+for role in citizen caseworker-cms-solicitor caseworker-cms "[CREATOR]" "[SPONSOR]"; do
   curl -sf -X PUT "$DEFINITION_STORE_URL/api/user-role" \
     -H "Authorization: Bearer $IDAM_TOKEN" \
     -H "ServiceAuthorization: Bearer $S2S_TOKEN" \

@@ -7,8 +7,17 @@ export function emitPolicies(model: ParsedModel): string {
 
   const t = model.tableName;
   const scopeExpr = `${model.caseScoped.scopeColumn} = app_case()`;
-  const roleExpr = model.rowRoleField ? ` AND ${model.rowRoleField} = ANY(app_roles())` : "";
-  const using = `app_bypass() OR (${scopeExpr}${roleExpr})`;
+  const rowExpr = model.rowRoleField
+    ? ` AND ${model.rowRoleField} = ANY(app_roles())`
+    : model.rowPartyField
+      ? ` AND ${model.rowPartyField} = ANY(app_parties())`
+      : "";
+  // @owner-role gates every policy on a required capacity, so only that role
+  // (e.g. [CREATOR]) may read or mutate the rows. Used for the case_party
+  // membership table, which is part of the access-control TCB and must not be
+  // writable by an ordinary [SPONSOR] session. See docs/CASE_FIELD_ACCESS.md.
+  const ownerExpr = model.ownerRole ? ` AND '${model.ownerRole}' = ANY(app_roles())` : "";
+  const using = `app_bypass() OR (${scopeExpr}${rowExpr}${ownerExpr})`;
   const insertWithCheck = model.insertWithCheckTrue ? "true" : using;
 
   return [

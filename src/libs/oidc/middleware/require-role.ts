@@ -7,7 +7,7 @@ import type { CaseScopedRequest, UserType } from "../session-user.js";
  * - Anonymous → redirect to /login with the original URL as returnTo.
  * - Authenticated but wrong user type → 403 `_errors/forbidden`.
  * - When `caseRoles` is given, the caller must also hold one of those bracketed
- *   case roles (e.g. `[SPONSOR_1]`) on the current case. This reads
+ *   case roles (e.g. `[SPONSOR]`) on the current case. This reads
  *   `req.caseRoles`, which `prismaClient()` resolves from the session cache —
  *   so a case-role guard MUST mount AFTER `prismaClient()` (not first). An
  *   unresolved case → 404; no matching case role → 403.
@@ -29,7 +29,7 @@ export function requireRole(userTypes: UserType | UserType[], caseRoles?: string
 
     if (caseRoles) {
       // caseRoles set by prismaClient() upstream (undefined if the case wasn't
-      // resolved). Bracketed grants like [SPONSOR_1] — see docs/ACCESS_CONTROL.md.
+      // resolved). Bracketed grants like [SPONSOR] — see docs/ACCESS_CONTROL.md.
       const held = (req as CaseScopedRequest).caseRoles;
       if (!held) {
         return res.status(404).end();

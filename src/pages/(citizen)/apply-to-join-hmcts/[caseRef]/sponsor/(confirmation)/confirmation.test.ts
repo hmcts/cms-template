@@ -2,11 +2,12 @@ import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadStatementContent = vi.hoisted(() => vi.fn());
-vi.mock("#case", () => ({ loadStatementContent }));
+vi.mock("#case", () => ({ loadStatementContent, SPONSOR: "[SPONSOR]" }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {}
+  requireCaseState: () => () => {},
+  CaseState: { DRAFT: "DRAFT", AWAITING_SPONSOR: "AWAITING_SPONSOR", AWAITING_REVIEW: "AWAITING_REVIEW", APPROVED: "APPROVED", REJECTED: "REJECTED" }
 }));
 
 import { GET } from "./confirmation.js";

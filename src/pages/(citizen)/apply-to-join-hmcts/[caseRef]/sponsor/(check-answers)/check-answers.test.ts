@@ -3,20 +3,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadStatementContent = vi.hoisted(() => vi.fn());
 const sponsorEndorsementStatus = vi.hoisted(() => vi.fn());
+const confirmEndorsement = vi.hoisted(() => vi.fn());
 const commitEndorsement = vi.hoisted(() => vi.fn());
 const syncEndorsementToCcd = vi.hoisted(() => vi.fn());
-const { ApplicationSyncError } = vi.hoisted(() => ({
+const { ApplicationSyncError, ApplicationNotReadyError } = vi.hoisted(() => ({
   ApplicationSyncError: class extends Error {
     constructor(readonly cause: unknown) {
       super("sync failed");
     }
-  }
+  },
+  ApplicationNotReadyError: class extends Error {}
 }));
-vi.mock("#case", () => ({ loadStatementContent, sponsorEndorsementStatus, commitEndorsement, syncEndorsementToCcd, ApplicationSyncError }));
+vi.mock("#case", () => ({
+  loadStatementContent,
+  sponsorEndorsementStatus,
+  confirmEndorsement,
+  commitEndorsement,
+  syncEndorsementToCcd,
+  ApplicationSyncError,
+  ApplicationNotReadyError,
+  SPONSOR: "[SPONSOR]"
+}));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {}
+  requireCaseState: () => () => {},
+  CaseState: { DRAFT: "DRAFT", AWAITING_SPONSOR: "AWAITING_SPONSOR", AWAITING_REVIEW: "AWAITING_REVIEW", APPROVED: "APPROVED", REJECTED: "REJECTED" }
 }));
 
 import { GET, POST } from "./check-answers.js";
@@ -24,11 +36,12 @@ import { GET, POST } from "./check-answers.js";
 const getHandler = GET[GET.length - 1] as (req: Request, res: Response) => Promise<void>;
 const submit = POST[POST.length - 1] as (req: Request, res: Response) => Promise<void>;
 
-function run() {
+function run(parties: string[] = ["party-1"]) {
   // req.dbTx runs its callback with a stub db and returns the result.
   const req = {
     params: { caseRef: "CMS-1" },
     caseId: "case-uuid",
+    parties,
     user: { uid: "sponsor-1" },
     dbTx: (fn: (db: unknown) => unknown) => fn({})
   } as unknown as Request;
@@ -38,7 +51,8 @@ function run() {
 
 beforeEach(() => {
   loadStatementContent.mockReset().mockResolvedValue("A saved statement.");
-  sponsorEndorsementStatus.mockReset().mockResolvedValue({ sponsor1: true, sponsor2: false, both: false });
+  sponsorEndorsementStatus.mockReset().mockResolvedValue({ endorsed: 1, required: 2, all: false });
+  confirmEndorsement.mockReset().mockResolvedValue("ccd-1");
   commitEndorsement.mockReset().mockResolvedValue({ ccdRef: "ccd-1", completed: false });
   syncEndorsementToCcd.mockReset().mockResolvedValue(undefined);
 });
@@ -60,11 +74,13 @@ describe("sponsor check-answers GET", () => {
 });
 
 describe("sponsor check-answers POST", () => {
-  it("should commit the endorsement, sync to CCD, and advance to confirmation", async () => {
+  it("should confirm the endorsement, check completion, sync to CCD, and advance to confirmation", async () => {
     const { req, res } = run();
     await submit(req, res);
+    // Confirmation (submittedAt) is stamped BEFORE the completion check reads it.
+    expect(confirmEndorsement).toHaveBeenCalledWith({}, "case-uuid", "party-1");
     expect(sponsorEndorsementStatus).toHaveBeenCalledWith("case-uuid");
-    expect(commitEndorsement).toHaveBeenCalledWith({}, "case-uuid", { sponsor1: true, sponsor2: false, both: false });
+    expect(commitEndorsement).toHaveBeenCalledWith({}, "case-uuid", "ccd-1", { endorsed: 1, required: 2, all: false });
     expect(syncEndorsementToCcd).toHaveBeenCalledWith(req.user, { ccdRef: "ccd-1", completed: false });
     expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/CMS-1/sponsor/confirmation");
   });
@@ -76,8 +92,16 @@ describe("sponsor check-answers POST", () => {
     expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/CMS-1/sponsor/confirmation");
   });
 
+  it("should redirect back to statement when the caller holds no party on this case", async () => {
+    const { req, res } = run([]);
+    await submit(req, res);
+    expect(confirmEndorsement).not.toHaveBeenCalled();
+    expect(commitEndorsement).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/CMS-1/sponsor/statement");
+  });
+
   it("should redirect back to statement when no statement has been saved", async () => {
-    loadStatementContent.mockResolvedValue(null);
+    confirmEndorsement.mockRejectedValue(new ApplicationNotReadyError());
     const { req, res } = run();
     await submit(req, res);
     expect(commitEndorsement).not.toHaveBeenCalled();

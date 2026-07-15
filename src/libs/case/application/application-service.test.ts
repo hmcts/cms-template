@@ -30,17 +30,28 @@ function application(overrides: Partial<Application> = {}): Application {
     previousEmploymentFrom: null,
     previousEmploymentTo: null,
     experience: "Experienced.",
-    sponsor1UserId: "s1",
-    sponsor2UserId: "s2",
     ...overrides
   } as Application;
 }
 
-// Stub db: submitApplication loads applicant/application/case, then writes.
-function mockDb(over: { applicant?: ApplicantWithAddress | null; application?: Application | null; ccdRef?: string | null } = {}) {
+const TWO_SPONSORS = [
+  { userId: "s1", rank: 1 },
+  { userId: "s2", rank: 2 }
+];
+
+// Stub db: submitApplication loads applicant/application/sponsors/case, then writes.
+function mockDb(
+  over: {
+    applicant?: ApplicantWithAddress | null;
+    application?: Application | null;
+    sponsors?: { userId: string; rank: number }[];
+    ccdRef?: string | null;
+  } = {}
+) {
   return {
     applicant: { findFirst: vi.fn().mockResolvedValue("applicant" in over ? over.applicant : applicant()) },
     application: { findFirst: vi.fn().mockResolvedValue("application" in over ? over.application : application()), updateMany: vi.fn() },
+    caseParty: { findMany: vi.fn().mockResolvedValue("sponsors" in over ? over.sponsors : TWO_SPONSORS) },
     ccdCaseView: { updateMany: vi.fn() },
     case: { findFirst: vi.fn().mockResolvedValue({ reference: "CMS-1", ccdView: { ccdRef: over.ccdRef ?? "999" } }), update: vi.fn() }
   } as never;
@@ -57,20 +68,28 @@ beforeEach(() => {
 });
 
 describe("isApplicationComplete", () => {
-  it("should be true when everything is present and previously-worked is No", () => {
-    expect(isApplicationComplete(applicant(), application())).toBe(true);
+  it("should be true when everything is present, previously-worked is No, and there are two sponsors", () => {
+    expect(isApplicationComplete(applicant(), application(), 2)).toBe(true);
   });
 
   it("should require employment dates only when previously-worked is Yes", () => {
-    expect(isApplicationComplete(applicant(), application({ previouslyWorkedAtHmcts: true }))).toBe(false);
+    expect(isApplicationComplete(applicant(), application({ previouslyWorkedAtHmcts: true }), 2)).toBe(false);
     expect(
-      isApplicationComplete(applicant(), application({ previouslyWorkedAtHmcts: true, previousEmploymentFrom: new Date(), previousEmploymentTo: new Date() }))
+      isApplicationComplete(
+        applicant(),
+        application({ previouslyWorkedAtHmcts: true, previousEmploymentFrom: new Date(), previousEmploymentTo: new Date() }),
+        2
+      )
     ).toBe(true);
   });
 
   it("should be false when a required answer is missing", () => {
-    expect(isApplicationComplete(applicant({ firstName: null }), application())).toBe(false);
-    expect(isApplicationComplete(applicant(), application({ sponsor2UserId: null }))).toBe(false);
+    expect(isApplicationComplete(applicant({ firstName: null }), application(), 2)).toBe(false);
+  });
+
+  it("should be false when there are fewer than two sponsor parties", () => {
+    expect(isApplicationComplete(applicant(), application(), 1)).toBe(false);
+    expect(isApplicationComplete(applicant(), application(), 0)).toBe(false);
   });
 });
 
@@ -81,14 +100,14 @@ describe("commitApplicationSubmission", () => {
     const submission = await commitApplicationSubmission(db, "case-uuid");
 
     expect(commitWrite(db)).toHaveBeenCalledOnce();
-    expect(submission).toMatchObject({ ccdRef: "999", reference: "CMS-1", firstName: "Alex", sponsor1UserId: "s1", sponsor2UserId: "s2" });
+    expect(submission).toMatchObject({ ccdRef: "999", reference: "CMS-1", firstName: "Alex", sponsorUserIds: ["s1", "s2"] });
     // No CCD calls here — those are the sync step's job.
     expect(submitEvent).not.toHaveBeenCalled();
     expect(assignCaseRole).not.toHaveBeenCalled();
   });
 
   it("should throw ApplicationNotReadyError (before any write) when incomplete", async () => {
-    const db = mockDb({ application: application({ sponsor1UserId: null, sponsor2UserId: null }) });
+    const db = mockDb({ sponsors: [] });
 
     await expect(commitApplicationSubmission(db, "case-uuid")).rejects.toBeInstanceOf(ApplicationNotReadyError);
     expect(commitWrite(db)).not.toHaveBeenCalled();
@@ -109,11 +128,10 @@ describe("syncApplicationToCcd", () => {
     firstName: "Alex",
     lastName: "Citizen",
     dateSubmitted: new Date("2026-01-02"),
-    sponsor1UserId: "s1",
-    sponsor2UserId: "s2"
+    sponsorUserIds: ["s1", "s2"]
   };
 
-  it("should push the CCD event and both sponsor roles", async () => {
+  it("should push the CCD event and a [SPONSOR] capacity grant per sponsor", async () => {
     await syncApplicationToCcd(user, submission);
 
     expect(submitEvent).toHaveBeenCalledWith(
@@ -123,8 +141,8 @@ describe("syncApplicationToCcd", () => {
       expect.objectContaining({ firstName: "Alex", caseReferenceShort: "CMS-1" }),
       "Application submitted"
     );
-    expect(assignCaseRole).toHaveBeenCalledWith("s1", "999", "[SPONSOR_1]");
-    expect(assignCaseRole).toHaveBeenCalledWith("s2", "999", "[SPONSOR_2]");
+    expect(assignCaseRole).toHaveBeenCalledWith("s1", "999", "[SPONSOR]");
+    expect(assignCaseRole).toHaveBeenCalledWith("s2", "999", "[SPONSOR]");
   });
 
   it("should raise ApplicationSyncError when the CCD sync fails", async () => {

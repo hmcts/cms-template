@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Request } from "express";
 import { createCase, refreshCaseRoles } from "#ccd-client";
 import type { CmsUser } from "#oidc";
-import { type CaseState, withBypass, withCase } from "#prisma-client";
+import { CaseState, withBypass, withCase } from "#prisma-client";
+import { CREATOR } from "./access/roles.js";
 
 /**
  * Create the local Case/Applicant/Application shell for a new draft and
@@ -21,9 +22,9 @@ export async function createDraftCase(req: Request, user: CmsUser): Promise<{ ca
   const { caseRef, ccdId } = await createCase(user, {});
 
   const caseId = randomUUID();
-  await withCase({ id: user.uid, roles: ["[CREATOR]"] }, caseId, async (db) => {
-    await db.case.create({ data: { id: caseId, reference: caseRef, state: "DRAFT" } });
-    await db.ccdCaseView.create({ data: { caseId, state: "DRAFT", ccdRef: ccdId } });
+  await withCase({ id: user.uid, roles: [CREATOR], parties: [] }, caseId, async (db) => {
+    await db.case.create({ data: { id: caseId, reference: caseRef, state: CaseState.DRAFT } });
+    await db.ccdCaseView.create({ data: { caseId, state: CaseState.DRAFT, ccdRef: ccdId } });
     await db.applicant.create({ data: { caseId, userId: user.uid } });
     await db.application.create({ data: { caseId } });
   });
@@ -52,13 +53,4 @@ export async function findCaseForCitizen(uid: string | undefined): Promise<{ ref
     });
     return applicant?.case;
   });
-}
-
-/**
- * The reference of the citizen's in-progress DRAFT case, or undefined.
- * Thin wrapper over findCaseForCitizen so the two share one bypass read.
- */
-export async function findDraftCaseForCitizen(uid: string | undefined): Promise<string | undefined> {
-  const found = await findCaseForCitizen(uid);
-  return found?.state === "DRAFT" ? found.reference : undefined;
 }

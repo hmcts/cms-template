@@ -15,9 +15,9 @@ Developers can apply to join HMCTS by entering their name, date of birth, addres
 
 When the Application is started we should create a shell case in CCD. The user should get [CREATOR] role (I think this happens by default in CCD). The local case and CCD case should be in a state of DRAFT.
 
-Once the Application is submitted the sponsor developers should be assigned a role of [SPONSOR_1] or [SPONSOR_2] on the case. [SPONSOR_1|2] should give limited Read access to the Application (applicant name, experience but not address, date of birth). The case state then changes to AWAITING_SPONSOR.
+Once the Application is submitted each sponsor developer is assigned the [SPONSOR] role on the case (capacity only — *which* sponsor a user is is recorded by the service in the `case_party` table, not in the role). [SPONSOR] gives limited Read access to the Application (applicant name, experience but not address, date of birth). The case state then changes to AWAITING_SPONSOR.
 
-Citizen users with a role of [SPONSOR_1|2] should see any cases they have access to in an AWAITING_SPONSOR state. They can then start a user journey to endorse an application. Once both sponsors have provided an endorsement then the case moves to AWAITING_REVIEW.
+Citizen users with the [SPONSOR] role should see any cases they have access to in an AWAITING_SPONSOR state. They can then start a user journey to endorse an application. Once all sponsor parties have provided an endorsement then the case moves to AWAITING_REVIEW.
 
 Solicitors should also follow the application process on behalf of a developer. It can be a condensed version of the citizen journey with all questions on one page.
 
@@ -85,13 +85,14 @@ caseworker
 
 ## Case Roles
 
-Fine grained access control to case and columns and specific rows
+Fine grained access control to case and columns and specific rows. Case roles are **capacity** — never numbered:
 
 [CREATOR]
-[SPONSOR_1]
-[SPONSOR_2]
+[SPONSOR]
 
-e.g. [SPONSOR_1], [SPONSOR_2] all have R access to Case.Application.first_name Application.last_name, C on SupportingStatement and RUD on their particular SupportingStatement. [CREATOR] has CRUD access to everything on Application.
+Which sponsor a user is (party membership) is data the service owns in the `case_party` table, passed to the database as `app.party_ids` — not a role. See [`role-rework/SPECIFICATION.md`](role-rework/SPECIFICATION.md) and [`ACCESS_CONTROL.md`](ACCESS_CONTROL.md).
+
+e.g. [SPONSOR] has R access to Application.first_name / Application.last_name / experience, C on SupportingStatement, and RUD on the SupportingStatement tagged with *their own* `case_party` id (`@row-party` — `party_id = ANY(app_parties())`). [CREATOR] has CRUD access to everything on Application.
 
 
 # Access control

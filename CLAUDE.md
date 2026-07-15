@@ -37,7 +37,7 @@ Single-app layout, not a monorepo. Workspace libs live under `src/libs/`, refere
 ```
 cms-template/
 ├── prisma/
-│   ├── schema.prisma           # Single-file schema with @case-scoped / @row-role / @access annotations
+│   ├── schema.prisma           # Single-file schema with @case-scoped / @row-role / @row-party / @access annotations
 │   ├── bootstrap.sql           # Roles, helpers (app_case, app_roles, …), audit function — hand-written, idempotent
 │   ├── db-access.sql           # Generated: RLS policies, audit triggers, masking views, INSTEAD OF triggers, column seed
 │   └── migrations/             # Prisma migration history
@@ -128,10 +128,11 @@ OIDC authorization-code flow with PKCE against IDAM (the `rse-idam-simulator` lo
 
 This service enforces visibility and mutation **in Postgres**, not in the ORM. The three-gate model (user type → case access → field access) is documented at `docs/ACCESS_CONTROL.md`; the Postgres-side detail (RLS policies, masking views, audit triggers) lives in `docs/CASE_FIELD_ACCESS.md`. The contract:
 
-- The runtime pool connects as the Postgres superuser. `withCase(user, caseId, fn)` opens a transaction, runs `SET LOCAL ROLE app_user`, and sets three session vars (`app.user_id`, `app.case_id`, `app.user_roles`). RLS policies and audit triggers then do the work.
+- The runtime pool connects as the Postgres superuser. `withCase(user, caseId, fn)` opens a transaction, runs `SET LOCAL ROLE app_user`, and sets four session vars (`app.user_id`, `app.case_id`, `app.user_roles`, `app.party_ids`). RLS policies and audit triggers then do the work.
 - **Per-request code** uses the scoped client via `req.db` (populated by the `prismaClient()` middleware). Never read or write case-scoped tables off the unscoped singleton.
 - **Non-request code** (healthcheck, cron, scripts) uses `app.locals.unscopedDb`. If touching RLS-protected tables, wrap in `withBypass(fn)` to make the intent explicit (the pool is already a bypass role today, but a tighter prod role is on the roadmap).
-- **Roles passed to `withCase`** are the union of (a) the user-type role derived from IDAM — `req.user.userType.toUpperCase()`, e.g. `CASEWORKER`/`SOLICITOR`/`CITIZEN` — and (b) the case roles read from `session.caseRoles[caseId]`, bracket-wrapped: `[CREATOR]`/`[SPONSOR_1]`/`[SPONSOR_2]`. The bracket convention lets policies distinguish "any caseworker" from "the creator of this specific case" while keeping the database role-only. The case-role cache is populated by `refreshAllCaseRoles(req)` at login (from the `/oauth2-callback` handler) and `refreshCaseRoles(req, caseId)` after writes (after `createCase`, after granting the current user a new role). `prismaClient()` reads from the cache — no RAS call per request. Both helpers live in `src/libs/ccd-client/refresh-roles.ts`.
+- **Roles passed to `withCase`** are the union of (a) the user-type role derived from IDAM — `req.user.userType.toUpperCase()`, e.g. `CASEWORKER`/`SOLICITOR`/`CITIZEN` — and (b) the case roles read from `session.caseRoles[caseId]`, bracket-wrapped and **never numbered**: `[CREATOR]`/`[SPONSOR]`. Case roles carry capacity only; the bracket convention lets policies distinguish "any caseworker" from "the creator of this specific case" while keeping the database role-only. The case-role cache is populated by `refreshAllCaseRoles(req)` at login (from the `/oauth2-callback` handler) and `refreshCaseRoles(req, caseId)` after writes (after `createCase`, after granting the current user a new role). `prismaClient()` reads from the cache — no RAS call per request. Both helpers live in `src/libs/ccd-client/refresh-roles.ts`.
+- **Party membership passed to `withCase`** is `parties: string[]` — the caller's `case_party.id` rows on this case, set as `app.party_ids`. *Which* sponsor a user is is service-owned data (`case_party`), not a role. `prismaClient()` resolves it with one indexed unscoped read (`caseParty.findMany({ caseId, userId })`) and exposes it as `req.parties`; `@row-party` policies gate on `party_id = ANY(app_parties())`. Empty list → deny-all for party-tagged rows. **Ordering invariant: party rows are committed before the RAS grant; on removal, the role is revoked before the party row is deleted.** See `docs/role-rework/SPECIFICATION.md`.
 
 ## Custom Prisma generator
 
@@ -141,7 +142,8 @@ This service enforces visibility and mutation **in Postgres**, not in the ORM. T
 |---|---|---|
 | `/// @case-scoped` | model | RLS policies (read/insert/update/delete) using `case_id = app_case()`; attach `audit_case_scoped_table` trigger. |
 | `/// @case-scoped via=id` | model | Same, but compare `id = app_case()` (root case table). |
-| `/// @row-role` | field | Appends `<col> = ANY(app_roles())` to every policy on the model. At most one per model. |
+| `/// @row-role` | field | Appends `<col> = ANY(app_roles())` (capacity) to every policy on the model. At most one per model. |
+| `/// @row-party` | field | Appends `<col> = ANY(app_parties())` (party membership) to every policy on the model. At most one per model; mutually exclusive with `@row-role`. |
 | `/// @access ROLE:CRU[,ROLE2:R]` | field | Drives `column_role_access` seed, masking view (`<table>_v`), and INSTEAD OF UPDATE trigger. Letters `C`/`R`/`U`. |
 | `/// @insert-with-check true` | model | Overrides the INSERT policy's `WITH CHECK` to literal `true`. Used by `case_event`. |
 | `/// @no-audit` | model | Skip the audit trigger (used by `case_event` itself to avoid recursion). |
@@ -204,7 +206,7 @@ model Case {
 
 **Postgres roles**: `app_user` (NOBYPASSRLS, runtime), `app_admin` (BYPASSRLS, admin only).
 
-**Session vars**: `app.user_id`, `app.case_id`, `app.user_roles`, `app.bypass_rls`.
+**Session vars**: `app.user_id`, `app.case_id`, `app.user_roles`, `app.party_ids`, `app.bypass_rls`.
 
 ## Principles
 

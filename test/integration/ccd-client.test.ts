@@ -8,7 +8,7 @@ import type { CmsUser } from "#oidc";
 //   1. createCase + submitEvent against ccd-data-store-api (:4452).
 //   2. CCD's ccd_data S2S auto-assigns [CREATOR] to the case owner —
 //      resolveRolesForCase via RAS (:4096) sees the role.
-//   3. assignCaseRole writes [SPONSOR_1] via direct Postgres insert
+//   3. assignCaseRole writes [SPONSOR] via direct Postgres insert
 //      (bypassing RAS's Drools layer, which rejects non-ccd_data writes).
 //      The sponsor's resolveRolesForCase sees the role afterwards.
 
@@ -134,19 +134,19 @@ describeIfStack("ccd-client against the local stack", () => {
     await expect(submitEvent(citizen, ccdId, "submitApplication", { dateSubmitted: "2026-05-27" })).resolves.toBeUndefined();
   }, 30_000);
 
-  it("CCD auto-assigns [CREATOR] and assignCaseRole writes [SPONSOR_1]", async () => {
+  it("CCD auto-assigns [CREATOR] and assignCaseRole writes [SPONSOR]", async () => {
     // CCD auto-assigns [CREATOR] to the case owner (as its own ccd_data
-    // S2S identity) at createCase time. assignCaseRole writes [SPONSOR_*]
+    // S2S identity) at createCase time. assignCaseRole writes [SPONSOR]
     // via CCD's POST /case-users, which forwards to RAS as ccd_data — the
     // only writer RAS's Drools rules accept (see libs/ccd-client/role-writer.ts).
     const { assignCaseRole, resolveRolesForCase } = await import("#ccd-client");
 
-    await assignCaseRole(_sponsor.sub, ccdId, "[SPONSOR_1]");
+    await assignCaseRole(_sponsor.sub, ccdId, "[SPONSOR]");
 
     const citizenRoles = await resolveRolesForCase(citizen.accessToken, citizen.sub, ccdId);
     const sponsorRoles = await resolveRolesForCase(_sponsor.accessToken, _sponsor.sub, ccdId);
 
     expect(citizenRoles).toContain("[CREATOR]");
-    expect(sponsorRoles).toContain("[SPONSOR_1]");
+    expect(sponsorRoles).toContain("[SPONSOR]");
   }, 30_000);
 });

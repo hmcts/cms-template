@@ -11,12 +11,14 @@ Both are enforced **in Postgres**, not in the ORM. The application's job is smal
 
 **Access control is role-only.** Policies never reference user identity. The application resolves the user's roles for the current case before opening the transaction, hands those roles to the database via a session variable, and the database trusts that list. User identity appears in the audit trail (so we know who did what) but plays no part in deciding *what* a request can see.
 
-**Role naming convention.** The role list contains two textual flavours: IDAM-derived user-type roles in `SCREAMING_SNAKE` (`CITIZEN`, `SOLICITOR`, `CASEWORKER`) and case roles wrapped in brackets (`[CREATOR]`, `[SPONSOR_1]`, `[DEFENDANT_1]`). The database doesn't know the difference — both are just strings the policies compare against. The bracket is a textual signal for humans reading SQL, the `column_role_access` seed, and audit logs. See [`ACCESS_CONTROL.md`](ACCESS_CONTROL.md) for how the two halves are produced.
+**Role naming convention.** The role list contains two textual flavours: IDAM-derived user-type roles in `SCREAMING_SNAKE` (`CITIZEN`, `SOLICITOR`, `CASEWORKER`) and case roles wrapped in brackets (`[CREATOR]`, `[SPONSOR]`). Case roles are **capacity only and never numbered**. The database doesn't know the difference — both are just strings the policies compare against. The bracket is a textual signal for humans reading SQL, the `column_role_access` seed, and audit logs. See [`ACCESS_CONTROL.md`](ACCESS_CONTROL.md) for how the halves are produced.
+
+**Party membership is separate from roles.** *Which* party a user is on a case (which sponsor, which defendant) is not a role — it's the id of a `case_party` row, passed to the database as `app.party_ids` and consumed by `@row-party` policies. Party identity must never be encoded in role names (see [`role-rework/SPECIFICATION.md`](role-rework/SPECIFICATION.md)).
 
 This document covers three scenarios in increasing depth:
 
 1. **Row-level access by case scope** — a row belongs to a case; the application has authorised the user for that case before passing its id to the database. The `case_data` table.
-2. **Row-level access by role-tagged children** — a one-to-many child table where each row is tagged with a role, and the user only sees rows tagged with roles they hold on the case. Worked through with `supporting_statement`.
+2. **Row-level access by party-tagged children** — a one-to-many child table where each row is tagged with a *party* id, and the user only sees rows tagged with a party they hold on the case. Worked through with `supporting_statement`. (`@row-role` still exists for *capacity*-tagged rows — see the subsection at the end of scenario 2.)
 3. **Column-level access** — within a row, some columns are visible to one role and not another. Worked through with `case_data.date_of_birth`.
 
 Each builds on the same primitive: a tiny set of session variables, RLS policies that read them, and audit triggers that fire regardless of how the write was issued.
@@ -30,7 +32,8 @@ Set once at the start of every request, scoped to the transaction.
 | Setting | Purpose | Used by |
 |---|---|---|
 | `app.case_id` | The case being acted on. Every policy on a case-scoped table filters by this. | RLS policies |
-| `app.user_roles` | Comma-separated list of roles the user holds on `app.case_id`. The application resolves this from session / IDAM / role-assignment service before the request. | RLS policies |
+| `app.user_roles` | Comma-separated list of roles (capacity) the user holds on `app.case_id`. The application resolves this from session / IDAM / role-assignment service before the request. | RLS policies |
+| `app.party_ids` | Comma-separated list of `case_party.id` uuids the user holds on `app.case_id`. Resolved from the service-owned `case_party` table. Empty → deny-all for party-tagged rows. | `@row-party` policies |
 | `app.user_id` | The requesting user's identifier. **Not** referenced by any policy — used only by the audit trigger to record the actor. | Audit trigger |
 | `app.bypass_rls` | `'true'` disables scoping. Set only by admin / cron paths. | RLS policies |
 
@@ -57,6 +60,15 @@ CREATE OR REPLACE FUNCTION app_roles() RETURNS text[] LANGUAGE sql STABLE AS $$
   )
 $$;
 
+-- The caller's case_party row ids on app.case_id. Empty/unset → deny-all for
+-- party-tagged rows, so a [SPONSOR] capacity grant with no party row sees none.
+CREATE OR REPLACE FUNCTION app_parties() RETURNS uuid[] LANGUAGE sql STABLE AS $$
+  SELECT coalesce(
+    string_to_array(NULLIF(current_setting('app.party_ids', true), ''), ',')::uuid[],
+    ARRAY[]::uuid[]
+  )
+$$;
+
 CREATE OR REPLACE FUNCTION app_bypass() RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT coalesce(current_setting('app.bypass_rls', true) = 'true', false)
 $$;
@@ -69,15 +81,14 @@ $$;
 
 `STABLE` lets the planner cache results within a query — important because policies invoke these on every row.
 
-## Role resolution lives in the application
+## Role *and party* resolution live in the application
 
-The database knows roles but not users. The application is responsible for resolving "for this user, on this case, what roles do they hold?" before opening the transaction. The resolution might consult:
+The database knows roles and party ids but not users. The application resolves two things before opening the transaction:
 
-- An app-managed `case_user_role` table (if the service owns role assignment locally).
-- IDAM and a role-assignment service (for caseworker / judicial roles).
-- Session state (citizen roles bound at login).
+- **Capacity** — "for this user, on this case, what roles do they hold?" → `app.user_roles`. Sources: a role-assignment service (RAS), IDAM, session state.
+- **Party membership** — "which party on this case is this user?" → `app.party_ids`. Source: the **service-owned `case_party` table**, read unscoped per request (one indexed `(caseId, userId)` lookup). This is local truth, not RAS.
 
-Whatever the source, the application produces a `string[]` and passes it to `withCase()`. The database does not read or join against any user-to-role table; if you keep one in this schema, it exists for application convenience only (workbasket queries, role admin) and is **not** consulted by RLS policies.
+Whatever the sources, the application produces two `string[]`s and passes both to `withCase()`. The database does not read or join against any user-to-role or user-to-party table from a policy; `case_party` is queried by the application *before* the transaction and its ids handed in via `app.party_ids`. Policies compare `party_id = ANY(app_parties())` — they never join `case_party` themselves. If you keep a `case_user_role` table, it exists for application convenience only (workbasket queries, role admin) and is **not** consulted by RLS policies.
 
 This separation means:
 
@@ -112,6 +123,7 @@ CREATE TABLE case_event (
   event_id      text NOT NULL,                    -- '<table>.<op>'
   actor         uuid NOT NULL,
   actor_roles   text[] NOT NULL,
+  actor_parties uuid[] NOT NULL,                   -- app.party_ids at write time
   occurred_at   timestamptz NOT NULL DEFAULT now(),
   table_name    text NOT NULL,
   op            char(1) NOT NULL CHECK (op IN ('I','U','D')),
@@ -140,7 +152,7 @@ BEGIN
   RETURNING revision INTO v_revision;
 
   INSERT INTO case_event (
-    case_id, revision, event_id, actor, actor_roles,
+    case_id, revision, event_id, actor, actor_roles, actor_parties,
     table_name, op, row_id, before, after
   )
   VALUES (
@@ -148,6 +160,7 @@ BEGIN
     TG_TABLE_NAME || '.' || left(TG_OP, 1),
     coalesce(app_user(), '00000000-0000-0000-0000-000000000000'::uuid),
     app_roles(),
+    app_parties(),
     TG_TABLE_NAME, left(TG_OP, 1),
     v_row_id, v_before, v_after
   );
@@ -156,7 +169,7 @@ END;
 $$;
 ```
 
-`actor` is the user id (forensic question: "who did this?"). `actor_roles` records the role list active at the time of the write (forensic question: "in what capacity?"). Both come from session vars.
+`actor` is the user id (forensic question: "who did this?"). `actor_roles` records the capacity active at the time of the write ("in what capacity?"); `actor_parties` records which party (`app.party_ids`) they acted as ("as which party?") — the two together recover what the old numbered roles gave for free. All three come from session vars.
 
 Attach the trigger per case-scoped table:
 
@@ -196,25 +209,36 @@ There is no per-role gate on the case row itself — the assumption is that if t
 
 Note: `case` is a reserved SQL keyword, hence `case_data`.
 
-## 2. Row-level access by role-tagged children — `supporting_statement`
+## 2. Row-level access by party-tagged children — `supporting_statement`
 
-The interesting pattern, and the one that motivates this doc. A case has multiple supporting statements; each statement is tagged with a role. A user sees only the statements whose role appears in `app.user_roles`.
+The interesting pattern, and the one that motivates this doc. A case has multiple supporting statements; each statement is tagged with a **party** id (a `case_party` row). A user sees only the statements whose party id appears in `app.party_ids` — i.e. the parties *they* are on this case. Capacity (`[SPONSOR]`) gets them through the page guard; party membership decides *which* statement is theirs.
 
 ### Schema
 
 ```sql
+CREATE TABLE case_party (
+  id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id  uuid NOT NULL REFERENCES case_data(id) ON DELETE CASCADE,
+  role     text NOT NULL,                          -- 'SPONSOR'
+  rank     int  NOT NULL,                          -- display slot (1, 2, …)
+  user_id  text NOT NULL,                          -- IDAM uid of the member
+  UNIQUE (case_id, role, rank),
+  UNIQUE (case_id, role, user_id)                  -- one slot per user per case
+);
+
 CREATE TABLE supporting_statement (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id    uuid NOT NULL REFERENCES case_data(id) ON DELETE CASCADE,
-  role       text NOT NULL,                       -- '[SPONSOR_1]', '[SPONSOR_2]', …
+  party_id   uuid NOT NULL REFERENCES case_party(id) ON DELETE CASCADE,
   content    text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (case_id, party_id)                        -- one statement per party
 );
 CREATE INDEX ON supporting_statement (case_id);
-CREATE INDEX ON supporting_statement (case_id, role);
+CREATE INDEX ON supporting_statement (case_id, party_id);
 ```
 
-The `role` column on each row is what makes this row-level rather than case-level: visibility depends not just on which case, but on which roles the user holds for that case.
+The `party_id` column on each row is what makes this row-level rather than case-level: visibility depends not just on which case, but on which *party* the user is on that case. `case_party` is the service-owned index of who holds which slot; the application reads it before the transaction and hands the caller's ids in as `app.party_ids`. Policies never join `case_party` — they compare against `app_parties()`.
 
 ### Policy
 
@@ -225,7 +249,7 @@ CREATE POLICY supporting_statement_read ON supporting_statement FOR SELECT
 USING (
   app_bypass() OR (
     case_id = app_case()
-    AND role = ANY(app_roles())
+    AND party_id = ANY(app_parties())
   )
 );
 
@@ -233,23 +257,23 @@ CREATE POLICY supporting_statement_insert ON supporting_statement FOR INSERT
 WITH CHECK (
   app_bypass() OR (
     case_id = app_case()
-    AND role = ANY(app_roles())
+    AND party_id = ANY(app_parties())
   )
 );
 
 CREATE POLICY supporting_statement_update ON supporting_statement FOR UPDATE
-USING      (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())))
-WITH CHECK (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())));
+USING      (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())))
+WITH CHECK (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())));
 
 CREATE POLICY supporting_statement_delete ON supporting_statement FOR DELETE
-USING (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())));
+USING (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())));
 
 CREATE TRIGGER audit_supporting_statement
 AFTER INSERT OR UPDATE OR DELETE ON supporting_statement
 FOR EACH ROW EXECUTE FUNCTION audit_case_scoped_table();
 ```
 
-Two clauses: the row's case must match the session's case, *and* the row's role must be in the session's role list. The first guards against forged case ids; the second is the role-level filter.
+Two clauses: the row's case must match the session's case, *and* the row's party must be one the caller holds. The first guards against forged case ids; the second is the party-level filter. Note this is default-deny: a `[SPONSOR]` capacity grant with an empty `app.party_ids` matches no rows.
 
 ### Seed and demonstration
 
@@ -259,121 +283,115 @@ Two clauses: the row's case must match the session's case, *and* the row's role 
 INSERT INTO case_data (id, reference, state, first_name, last_name, date_of_birth) VALUES
   ('11111111-1111-1111-1111-111111111111', 'CASE-A', 'Draft', 'Pat', 'Morgan', '1980-01-15');
 
-INSERT INTO supporting_statement (id, case_id, role, content) VALUES
-  ('ssssssss-ssss-ssss-ssss-ssssssssss01', '11111111-1111-1111-1111-111111111111', '[SPONSOR_1]', 'First sponsor: I have known Pat for ten years…'),
-  ('ssssssss-ssss-ssss-ssss-ssssssssss02', '11111111-1111-1111-1111-111111111111', '[SPONSOR_2]', 'Second sponsor: I worked with Pat at…');
+-- Two sponsor parties. Which sponsor a user is = which case_party row is theirs.
+INSERT INTO case_party (id, case_id, role, rank, user_id) VALUES
+  ('pppppppp-pppp-pppp-pppp-pppppppppp01', '11111111-1111-1111-1111-111111111111', 'SPONSOR', 1, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+  ('pppppppp-pppp-pppp-pppp-pppppppppp02', '11111111-1111-1111-1111-111111111111', 'SPONSOR', 2, 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+
+INSERT INTO supporting_statement (id, case_id, party_id, content) VALUES
+  ('ssssssss-ssss-ssss-ssss-ssssssssss01', '11111111-1111-1111-1111-111111111111', 'pppppppp-pppp-pppp-pppp-pppppppppp01', 'First sponsor: I have known Pat for ten years…'),
+  ('ssssssss-ssss-ssss-ssss-ssssssssss02', '11111111-1111-1111-1111-111111111111', 'pppppppp-pppp-pppp-pppp-pppppppppp02', 'Second sponsor: I worked with Pat at…');
 
 \c - app_user
 
--- Alice's request: the app has determined she holds [SPONSOR_1] on this case.
+-- Alice's request: the app resolved her case_party id (party 1) from case_party.
 BEGIN;
   SELECT set_config('app.user_id',    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', '[SPONSOR_1]',                            true);
+  SELECT set_config('app.user_roles', 'CITIZEN,[SPONSOR]',                     true);
+  SELECT set_config('app.party_ids',  'pppppppp-pppp-pppp-pppp-pppppppppp01',  true);
 
-  SELECT role, left(content, 30) AS content FROM supporting_statement;
-  --   role      |           content
-  -- ------------+-------------------------------
-  --  [SPONSOR_1] | First sponsor: I have known…
+  SELECT left(content, 30) AS content FROM supporting_statement;
+  --           content
+  -- -------------------------------
+  --  First sponsor: I have known…
   -- (1 row)
 COMMIT;
 
--- Bob's request: the app has determined he holds [SPONSOR_2] on this case.
+-- Bob's request: the app resolved his case_party id (party 2).
 BEGIN;
   SELECT set_config('app.user_id',    'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', '[SPONSOR_2]',                            true);
+  SELECT set_config('app.user_roles', 'CITIZEN,[SPONSOR]',                     true);
+  SELECT set_config('app.party_ids',  'pppppppp-pppp-pppp-pppp-pppppppppp02',  true);
 
-  SELECT role, left(content, 30) AS content FROM supporting_statement;
-  --   role      |           content
-  -- ------------+-------------------------------
-  --  [SPONSOR_2] | Second sponsor: I worked with…
+  SELECT left(content, 30) AS content FROM supporting_statement;
+  --           content
+  -- -------------------------------
+  --  Second sponsor: I worked with…
   -- (1 row)
 COMMIT;
 
--- A user holding both sees both rows.
+-- A [SPONSOR] grant with NO party row (empty app.party_ids) — deny by default.
 BEGIN;
   SELECT set_config('app.user_id',    'cccccccc-cccc-cccc-cccc-cccccccccccc', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', '[SPONSOR_1],[SPONSOR_2]',                  true);
+  SELECT set_config('app.user_roles', 'CITIZEN,[SPONSOR]',                     true);
+  SELECT set_config('app.party_ids',  '',                                     true);
 
-  SELECT role FROM supporting_statement;
-  --   role
-  -- ------------
-  --  [SPONSOR_1]
-  --  [SPONSOR_2]
-  -- (2 rows)
+  SELECT count(*) FROM supporting_statement;
+  --  count
+  -- -------
+  --      0
+  -- (1 row)
 COMMIT;
 ```
 
 ### Joining from `case_data`
 
-When you join `case_data → supporting_statement`, the policy on the child table filters the join automatically. There is no `WHERE` clause in the application's SQL related to the role; the planner inlines the policy as if it were one.
+When you join `case_data → supporting_statement`, the policy on the child table filters the join automatically. There is no `WHERE` clause in the application's SQL related to the party; the planner inlines the policy as if it were one.
 
 ```sql
 BEGIN;
   SELECT set_config('app.user_id',    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', true);
   SELECT set_config('app.case_id',    '11111111-1111-1111-1111-111111111111', true);
-  SELECT set_config('app.user_roles', '[SPONSOR_1]',                            true);
+  SELECT set_config('app.user_roles', 'CITIZEN,[SPONSOR]',                     true);
+  SELECT set_config('app.party_ids',  'pppppppp-pppp-pppp-pppp-pppppppppp01',  true);
 
-  SELECT cd.reference, ss.role, left(ss.content, 30) AS content
+  SELECT cd.reference, left(ss.content, 30) AS content
   FROM case_data cd
   LEFT JOIN supporting_statement ss ON ss.case_id = cd.id
   WHERE cd.id = '11111111-1111-1111-1111-111111111111';
 
-  --  reference |   role    |           content
-  -- -----------+-----------+-------------------------------
-  --  CASE-A    | [SPONSOR_1] | First sponsor: I have known…
+  --  reference |           content
+  -- -----------+-------------------------------
+  --  CASE-A    | First sponsor: I have known…
   -- (1 row)
 COMMIT;
 ```
 
-Two rows exist in `supporting_statement` for this case. The join returns only the one Alice's roles allow her to see.
+Two rows exist in `supporting_statement` for this case. The join returns only the one Alice's party membership allows her to see.
 
 ### Prisma model
 
 ```prisma
-model Case {
-  id                   String                 @id @default(uuid()) @db.Uuid
-  reference            String                 @unique
-  state                String
-  revision             BigInt                 @default(0)
-  firstName            String?                @map("first_name")
-  lastName             String?                @map("last_name")
-  dateOfBirth          DateTime?              @map("date_of_birth") @db.Date
-  createdAt            DateTime               @default(now()) @map("created_at")
-  supportingStatements SupportingStatement[]
-
-  @@map("case_data")
-}
-
 model SupportingStatement {
-  id        String   @id @default(uuid()) @db.Uuid
-  caseId    String   @map("case_id") @db.Uuid
-  role      String
+  id        String    @id @default(uuid()) @db.Uuid
+  caseId    String    @map("case_id") @db.Uuid
+  /// @row-party
+  partyId   String    @map("party_id") @db.Uuid
   content   String
-  createdAt DateTime @default(now()) @map("created_at")
-  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now()) @map("created_at")
+  case      Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  party     CaseParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
 
+  @@unique([caseId, partyId])
   @@index([caseId])
-  @@index([caseId, role])
+  @@index([caseId, partyId])
   @@map("supporting_statement")
 }
 ```
 
-Prisma has no idea this table is access-controlled. The model looks ordinary.
+Prisma has no idea this table is access-controlled. The model looks ordinary; the `@row-party` annotation tells the generator to add `party_id = ANY(app_parties())` to every policy.
 
 ### Prisma usage
 
 ```ts
-// apps/api/src/routes/cases/[caseId]/index.ts
-import { withCase } from "@hmcts/postgres-prisma/case-scope";
-
 export const GET = async (req: Request, res: Response) => {
-  const roles = await resolveRolesForCase(req.user, req.params.caseId);
-  const result = await withCase(req.user, req.params.caseId, roles, (db) =>
+  // roles (capacity) + parties (membership) resolved by prismaClient() before withCase.
+  const result = await req.dbTx((db) =>
     db.case.findUnique({
-      where: { id: req.params.caseId },
+      where: { id: req.caseId },
       include: { supportingStatements: true }
     })
   );
@@ -381,43 +399,49 @@ export const GET = async (req: Request, res: Response) => {
 };
 ```
 
-Alice's response (`roles = ['[SPONSOR_1]']`):
+Alice's response (`app.party_ids = 'pppp…01'`):
 
 ```json
 {
   "id": "...",
   "reference": "CASE-A",
   "supportingStatements": [
-    { "id": "...", "role": "[SPONSOR_1]", "content": "First sponsor: I have known…" }
+    { "id": "...", "partyId": "pppp…01", "content": "First sponsor: I have known…" }
   ]
 }
 ```
 
-Bob's response (`roles = ['[SPONSOR_2]']`):
+Bob's response (`app.party_ids = 'pppp…02'`):
 
 ```json
 {
   "id": "...",
   "reference": "CASE-A",
   "supportingStatements": [
-    { "id": "...", "role": "[SPONSOR_2]", "content": "Second sponsor: I worked with…" }
+    { "id": "...", "partyId": "pppp…02", "content": "Second sponsor: I worked with…" }
   ]
 }
 ```
 
-Same call, same client, same database — different visible data driven by the role list the application supplied. The application doesn't filter; it doesn't even know there are two statements. The RLS policy on `supporting_statement` does the work whether Prisma executes the relation as a separate query (`WHERE case_id IN (…)`) or as a JOIN (`relationLoadStrategy = "join"`, Prisma 5.7+) — policies apply per row at the planner level.
+Same call, same client, same database — different visible data driven by the party ids the application supplied. The RLS policy on `supporting_statement` does the work whether Prisma executes the relation as a separate query or a JOIN — policies apply per row at the planner level.
 
 ### Writes through the relation
 
 ```ts
-await withCase(req.user, req.params.caseId, roles, (db) =>
-  db.supportingStatement.create({
-    data: { caseId: req.params.caseId, role: "[SPONSOR_1]", content: "…" }
+await req.dbTx((db) =>
+  db.supportingStatement.upsert({
+    where: { caseId_partyId: { caseId: req.caseId, partyId: req.parties[0] } },
+    update: { content: "…" },
+    create: { caseId: req.caseId, partyId: req.parties[0], content: "…" }
   })
 );
 ```
 
-If `'[SPONSOR_1]'` isn't in `roles`, the INSERT policy denies the row, Prisma raises an error, and nothing is written. The audit row is *not* created because the INSERT never happened.
+If `req.parties[0]` isn't in `app.party_ids`, the INSERT/UPDATE policy denies the row, Prisma raises an error, and nothing is written. The audit row is *not* created because the write never happened.
+
+### `@row-role` still exists — for capacity-tagged rows
+
+`@row-party` is the right tool when *identity* (which sponsor) decides visibility. When *capacity* decides it — e.g. a caseworker-only notes table where any `CASEWORKER` sees every note — `@row-role` is still correct: it appends `<col> = ANY(app_roles())` instead of `= ANY(app_parties())`. The two are mutually exclusive on a model (the generator errors if both are present).
 
 ## 3. Column-level access — `case_data.date_of_birth`
 
@@ -816,10 +840,12 @@ Keep an allow-list of call sites and a code review checklist.
 A spike to validate this approach should answer at least these:
 
 1. **Forged `case_id` is denied.** Set `app.case_id = caseB`, `app.user_roles = '<your real roles for caseA>'`; querying `case_data` returns zero rows.
-2. **Role-tagged child filtering works.** With `user_roles = '[SPONSOR_1]'`, see only the `[SPONSOR_1]` row; with `'[SPONSOR_2]'`, only the `[SPONSOR_2]` row; with `'[SPONSOR_1],[SPONSOR_2]'`, both.
-3. **Column masking works.** A request with `user_roles = '[CONTRIBUTOR]'` reads `date_of_birth` as NULL.
+2. **Party-tagged child filtering works.** With `app.party_ids = '<party1>'`, see only party 1's statement; with `'<party2>'`, only party 2's; with both ids, both rows.
+2a. **Role without a party row sees no party rows.** With `user_roles = 'CITIZEN,[SPONSOR]'` but `app.party_ids = ''`, `supporting_statement` returns zero rows (deny by default).
+2b. **Party without a role never reaches gate 3.** A `case_party` row with no `[SPONSOR]` RAS grant fails the page guard (`requireRole`) — the transaction never opens, so the party ids are never set.
+3. **Column masking works.** A request with `user_roles = 'SPONSOR'` reads `date_of_birth` as NULL.
 4. **Column write rejection works.** Same request updating `date_of_birth` gets a trigger exception.
-5. **Audit row produced on every write.** Insert, update, delete; the three corresponding `case_event` rows exist with correct ops, JSONB snapshots, and the user's roles in `actor_roles`.
+5. **Audit row produced on every write.** Insert, update, delete; the three corresponding `case_event` rows exist with correct ops, JSONB snapshots, the user's roles in `actor_roles`, and their party ids in `actor_parties`.
 6. **Atomicity.** Force the audit insert to fail; the underlying write rolls back.
 7. **Missing session vars deny everything.** Open a transaction as `app_user`; skip the `set_config` calls; every `SELECT` returns zero rows.
 8. **Bypass for migrations.** Connect as `app_admin`; cross-case query without any session vars; succeeds.
@@ -838,7 +864,8 @@ Declared as triple-slash comments on the model and its fields. Same data that do
 |---|---|---|
 | `/// @case-scoped` | model | Emit row-level RLS policies + audit trigger. Default scope column is `case_id`. |
 | `/// @case-scoped via=id` | model | Same, but the case id IS the row's primary key. Used on the root `case_data` model. |
-| `/// @row-role` | field | This column's value tags the row's role. Adds `<column> = ANY(app_roles())` to every policy on this model. |
+| `/// @row-role` | field | This column's value tags the row's *capacity*. Adds `<column> = ANY(app_roles())` to every policy on this model. At most one per model. |
+| `/// @row-party` | field | This column's value tags the row's *party*. Adds `<column> = ANY(app_parties())` to every policy on this model. At most one per model; mutually exclusive with `@row-role`. |
 | `/// @access ROLE:CRU,ROLE2:R` | field | Per-role CRUD on this column. Drives the masking view, the INSTEAD OF trigger, and the `column_role_access` seed. |
 
 Worked example:
@@ -851,11 +878,11 @@ model Case {
   state     String
   revision  BigInt   @default(0)
 
-  /// @access [CREATOR]:CRU,[CONTRIBUTOR]:CRU
+  /// @access CREATOR:CRU,SPONSOR:R
   firstName   String   @map("first_name")
-  /// @access [CREATOR]:CRU,[CONTRIBUTOR]:CRU
+  /// @access CREATOR:CRU,SPONSOR:R
   lastName    String   @map("last_name")
-  /// @access [CREATOR]:CRU
+  /// @access CREATOR:CRU
   dateOfBirth DateTime @map("date_of_birth") @db.Date
 
   supportingStatements SupportingStatement[]
@@ -864,15 +891,17 @@ model Case {
 
 /// @case-scoped
 model SupportingStatement {
-  id     String @id @default(uuid()) @db.Uuid
-  caseId String @map("case_id") @db.Uuid
-  /// @row-role
-  role   String
+  id      String @id @default(uuid()) @db.Uuid
+  caseId  String @map("case_id") @db.Uuid
+  /// @row-party
+  partyId String @map("party_id") @db.Uuid
   content String
-  case   Case   @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  case    Case   @relation(fields: [caseId], references: [id], onDelete: Cascade)
   @@map("supporting_statement")
 }
 ```
+
+`@access` grants are keyed by *capacity* (`CREATOR`, `SPONSOR`), emitted unbracketed into the `column_role_access` seed. There is no `SPONSOR_1`/`SPONSOR_2` split — column grants were always by capacity.
 
 ### What each annotation generates
 
@@ -893,12 +922,14 @@ CREATE TRIGGER audit_case_data AFTER INSERT OR UPDATE OR DELETE ON case_data
 FOR EACH ROW EXECUTE FUNCTION audit_case_scoped_table();
 ```
 
-**`@row-role`** on a field — adds the role-match clause to every policy on that model:
+**`@row-party`** on a field — adds the party-match clause to every policy on that model:
 
 ```sql
 CREATE POLICY supporting_statement_read ON supporting_statement FOR SELECT
-USING (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())));
+USING (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())));
 ```
+
+(`@row-role` is identical but appends `role = ANY(app_roles())` instead — use it for capacity-tagged rows.)
 
 **`@access ROLE:CRU,…`** on fields — drives four outputs in parallel: the masking view, the INSTEAD OF trigger, the `column_role_access` seed, and a sibling Prisma view model with the field rewritten as nullable.
 
@@ -930,12 +961,14 @@ For the seed, the same `@access` declarations also produce:
 ```sql
 DELETE FROM column_role_access WHERE table_name='case_data';
 INSERT INTO column_role_access VALUES
-  ('case_data','first_name','[CREATOR]','R'),     ('case_data','first_name','[CREATOR]','U'),
-  ('case_data','first_name','[CONTRIBUTOR]','R'), ('case_data','first_name','[CONTRIBUTOR]','U'),
-  ('case_data','last_name','[CREATOR]','R'),      ('case_data','last_name','[CREATOR]','U'),
-  ('case_data','last_name','[CONTRIBUTOR]','R'),  ('case_data','last_name','[CONTRIBUTOR]','U'),
-  ('case_data','date_of_birth','[CREATOR]','R'),  ('case_data','date_of_birth','[CREATOR]','U');
+  ('case_data','first_name','CREATOR','R'),  ('case_data','first_name','CREATOR','U'),
+  ('case_data','first_name','SPONSOR','R'),
+  ('case_data','last_name','CREATOR','R'),   ('case_data','last_name','CREATOR','U'),
+  ('case_data','last_name','SPONSOR','R'),
+  ('case_data','date_of_birth','CREATOR','R'), ('case_data','date_of_birth','CREATOR','U');
 ```
+
+Column grants are keyed by *capacity*, emitted unbracketed — `SPONSOR` gets read-only on the names, no numbered split.
 
 `C` letters in the CRUD string only contribute to the table-level `table_role_access` seed (no per-row row to attach to yet); `R` and `U` letters both contribute to `column_role_access` and to the masking view / trigger. `D` letters are recorded on `table_role_access` if you want row-level delete to honour column-level grants.
 

@@ -58,7 +58,7 @@ async function dismissCookieBanner(page: Page): Promise<void> {
 
 // Drive a fresh applicant's full ticket-6 journey to submission, selecting the
 // two seeded APPROVED developers as sponsors. This is the only path that
-// produces a *real* RAS [SPONSOR_1|2] grant, which is what the dashboard's
+// produces a *real* RAS [SPONSOR] grant, which is what the dashboard's
 // refresh-on-load must pick up. Runs in a fully isolated browser context so it
 // doesn't inherit the signed-in sponsor's IDAM SSO cookie.
 async function submitApplicationSelectingSponsors(browser: Browser, sponsor1Uid: string, sponsor2Uid: string): Promise<void> {
@@ -161,7 +161,7 @@ test("@regression a sponsor grant made after login appears on dashboard reload",
   await expect(page.getByText(/you have not been asked to sponsor any applications/i)).toBeVisible();
 
   // In a separate context, an applicant submits and picks our citizen as a
-  // sponsor — writing a real [SPONSOR_1|2] grant to RAS. No re-login here.
+  // sponsor — writing a real [SPONSOR] grant to RAS. No re-login here.
   await submitApplicationSelectingSponsors(browser, uid, otherUid);
 
   // Reload the dashboard in the original session: refreshAllCaseRoles picks

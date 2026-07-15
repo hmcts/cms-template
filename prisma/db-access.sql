@@ -22,6 +22,59 @@ DROP TRIGGER IF EXISTS audit_case_data ON case_data;
 CREATE TRIGGER audit_case_data AFTER INSERT OR UPDATE OR DELETE ON case_data
 FOR EACH ROW EXECUTE FUNCTION audit_case_scoped_table();
 
+-- case_party
+
+ALTER TABLE case_party ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS case_party_read ON case_party;
+CREATE POLICY case_party_read ON case_party FOR SELECT USING (app_bypass() OR (case_id = app_case() AND '[CREATOR]' = ANY(app_roles())));
+DROP POLICY IF EXISTS case_party_insert ON case_party;
+CREATE POLICY case_party_insert ON case_party FOR INSERT WITH CHECK (app_bypass() OR (case_id = app_case() AND '[CREATOR]' = ANY(app_roles())));
+DROP POLICY IF EXISTS case_party_update ON case_party;
+CREATE POLICY case_party_update ON case_party FOR UPDATE USING (app_bypass() OR (case_id = app_case() AND '[CREATOR]' = ANY(app_roles()))) WITH CHECK (app_bypass() OR (case_id = app_case() AND '[CREATOR]' = ANY(app_roles())));
+DROP POLICY IF EXISTS case_party_delete ON case_party;
+CREATE POLICY case_party_delete ON case_party FOR DELETE USING (app_bypass() OR (case_id = app_case() AND '[CREATOR]' = ANY(app_roles())));
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON case_party TO app_user;
+
+DROP TRIGGER IF EXISTS audit_case_party ON case_party;
+CREATE TRIGGER audit_case_party AFTER INSERT OR UPDATE OR DELETE ON case_party
+FOR EACH ROW EXECUTE FUNCTION audit_case_scoped_table();
+
+CREATE OR REPLACE VIEW case_party_v AS SELECT
+  id,
+  case_id,
+  role,
+  rank,
+  CASE WHEN role_can_column('case_party', 'user_id', 'R') THEN user_id END AS user_id
+FROM case_party;
+GRANT SELECT, INSERT, UPDATE, DELETE ON case_party_v TO app_user;
+
+CREATE OR REPLACE FUNCTION case_party_v_update() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id
+     AND NOT app_bypass() THEN
+    RAISE EXCEPTION 'no write permission on case_party.user_id';
+  END IF;
+  UPDATE case_party
+  SET
+    id = NEW.id,
+    case_id = NEW.case_id,
+    role = NEW.role,
+    rank = NEW.rank,
+    user_id = NEW.user_id
+  WHERE id = OLD.id;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS case_party_v_iou ON case_party_v;
+CREATE TRIGGER case_party_v_iou INSTEAD OF UPDATE ON case_party_v
+FOR EACH ROW EXECUTE FUNCTION case_party_v_update();
+
+DELETE FROM column_role_access WHERE table_name='case_party';
+INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES
+  ('case_party', 'user_id', 'CREATOR', 'R');
+
 -- application
 
 ALTER TABLE application ENABLE ROW LEVEL SECURITY;
@@ -47,8 +100,6 @@ CREATE OR REPLACE VIEW application_v AS SELECT
   CASE WHEN role_can_column('application', 'previously_worked_at_hmcts', 'R') THEN previously_worked_at_hmcts END AS previously_worked_at_hmcts,
   CASE WHEN role_can_column('application', 'previous_employment_from', 'R') THEN previous_employment_from END AS previous_employment_from,
   CASE WHEN role_can_column('application', 'previous_employment_to', 'R') THEN previous_employment_to END AS previous_employment_to,
-  CASE WHEN role_can_column('application', 'sponsor1_user_id', 'R') THEN sponsor1_user_id END AS sponsor1_user_id,
-  CASE WHEN role_can_column('application', 'sponsor2_user_id', 'R') THEN sponsor2_user_id END AS sponsor2_user_id,
   date_submitted,
   solicitor_details_id
 FROM application;
@@ -73,14 +124,6 @@ BEGIN
      AND NOT role_can_column('application', 'previous_employment_to', 'U') THEN
     RAISE EXCEPTION 'no write permission on application.previous_employment_to';
   END IF;
-  IF NEW.sponsor1_user_id IS DISTINCT FROM OLD.sponsor1_user_id
-     AND NOT role_can_column('application', 'sponsor1_user_id', 'U') THEN
-    RAISE EXCEPTION 'no write permission on application.sponsor1_user_id';
-  END IF;
-  IF NEW.sponsor2_user_id IS DISTINCT FROM OLD.sponsor2_user_id
-     AND NOT role_can_column('application', 'sponsor2_user_id', 'U') THEN
-    RAISE EXCEPTION 'no write permission on application.sponsor2_user_id';
-  END IF;
   UPDATE application
   SET
     id = NEW.id,
@@ -89,8 +132,6 @@ BEGIN
     previously_worked_at_hmcts = NEW.previously_worked_at_hmcts,
     previous_employment_from = NEW.previous_employment_from,
     previous_employment_to = NEW.previous_employment_to,
-    sponsor1_user_id = NEW.sponsor1_user_id,
-    sponsor2_user_id = NEW.sponsor2_user_id,
     date_submitted = NEW.date_submitted,
     solicitor_details_id = NEW.solicitor_details_id
   WHERE id = OLD.id;
@@ -105,18 +146,13 @@ DELETE FROM column_role_access WHERE table_name='application';
 INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES
   ('application', 'experience', 'CREATOR', 'R'),
   ('application', 'experience', 'CREATOR', 'U'),
-  ('application', 'experience', 'SPONSOR_1', 'R'),
-  ('application', 'experience', 'SPONSOR_2', 'R'),
+  ('application', 'experience', 'SPONSOR', 'R'),
   ('application', 'previously_worked_at_hmcts', 'CREATOR', 'R'),
   ('application', 'previously_worked_at_hmcts', 'CREATOR', 'U'),
   ('application', 'previous_employment_from', 'CREATOR', 'R'),
   ('application', 'previous_employment_from', 'CREATOR', 'U'),
   ('application', 'previous_employment_to', 'CREATOR', 'R'),
-  ('application', 'previous_employment_to', 'CREATOR', 'U'),
-  ('application', 'sponsor1_user_id', 'CREATOR', 'R'),
-  ('application', 'sponsor1_user_id', 'CREATOR', 'U'),
-  ('application', 'sponsor2_user_id', 'CREATOR', 'R'),
-  ('application', 'sponsor2_user_id', 'CREATOR', 'U');
+  ('application', 'previous_employment_to', 'CREATOR', 'U');
 
 -- applicant
 
@@ -167,6 +203,10 @@ BEGIN
      AND NOT role_can_column('applicant', 'date_of_birth', 'U') THEN
     RAISE EXCEPTION 'no write permission on applicant.date_of_birth';
   END IF;
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id
+     AND NOT app_bypass() THEN
+    RAISE EXCEPTION 'no write permission on applicant.user_id';
+  END IF;
   UPDATE applicant
   SET
     id = NEW.id,
@@ -189,12 +229,10 @@ DELETE FROM column_role_access WHERE table_name='applicant';
 INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES
   ('applicant', 'first_name', 'CREATOR', 'R'),
   ('applicant', 'first_name', 'CREATOR', 'U'),
-  ('applicant', 'first_name', 'SPONSOR_1', 'R'),
-  ('applicant', 'first_name', 'SPONSOR_2', 'R'),
+  ('applicant', 'first_name', 'SPONSOR', 'R'),
   ('applicant', 'last_name', 'CREATOR', 'R'),
   ('applicant', 'last_name', 'CREATOR', 'U'),
-  ('applicant', 'last_name', 'SPONSOR_1', 'R'),
-  ('applicant', 'last_name', 'SPONSOR_2', 'R'),
+  ('applicant', 'last_name', 'SPONSOR', 'R'),
   ('applicant', 'email', 'CREATOR', 'R'),
   ('applicant', 'email', 'CREATOR', 'U'),
   ('applicant', 'date_of_birth', 'CREATOR', 'R'),
@@ -345,13 +383,13 @@ INSERT INTO column_role_access (table_name, column_name, role, crud) VALUES
 
 ALTER TABLE supporting_statement ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS supporting_statement_read ON supporting_statement;
-CREATE POLICY supporting_statement_read ON supporting_statement FOR SELECT USING (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())));
+CREATE POLICY supporting_statement_read ON supporting_statement FOR SELECT USING (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())));
 DROP POLICY IF EXISTS supporting_statement_insert ON supporting_statement;
-CREATE POLICY supporting_statement_insert ON supporting_statement FOR INSERT WITH CHECK (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())));
+CREATE POLICY supporting_statement_insert ON supporting_statement FOR INSERT WITH CHECK (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())));
 DROP POLICY IF EXISTS supporting_statement_update ON supporting_statement;
-CREATE POLICY supporting_statement_update ON supporting_statement FOR UPDATE USING (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles()))) WITH CHECK (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())));
+CREATE POLICY supporting_statement_update ON supporting_statement FOR UPDATE USING (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties()))) WITH CHECK (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())));
 DROP POLICY IF EXISTS supporting_statement_delete ON supporting_statement;
-CREATE POLICY supporting_statement_delete ON supporting_statement FOR DELETE USING (app_bypass() OR (case_id = app_case() AND role = ANY(app_roles())));
+CREATE POLICY supporting_statement_delete ON supporting_statement FOR DELETE USING (app_bypass() OR (case_id = app_case() AND party_id = ANY(app_parties())));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON supporting_statement TO app_user;
 

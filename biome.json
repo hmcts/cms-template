@@ -7,7 +7,19 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!**/*.js", "scripts/**/*.js", "!**/coverage", "!**/dist", "!**/build", "!**/node_modules", "!**/generated", "!**/.yarn"]
+    "includes": [
+      "**",
+      "!**/*.js",
+      "scripts/**/*.js",
+      "!**/coverage",
+      "!**/dist",
+      "!**/build",
+      "!**/node_modules",
+      "!**/generated",
+      "!**/.yarn",
+      "!**/test-results",
+      "!**/playwright-report"
+    ]
   },
   "formatter": {
     "enabled": true,

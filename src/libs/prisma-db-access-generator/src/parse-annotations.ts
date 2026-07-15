@@ -2,6 +2,7 @@ export interface ParsedField {
   name: string;
   columnName: string;
   isRowRole: boolean;
+  isRowParty: boolean;
   access: AccessGrant[];
 }
 
@@ -16,6 +17,8 @@ export interface ParsedModel {
   fields: ParsedField[];
   caseScoped: { scopeColumn: "case_id" | "id" } | null;
   rowRoleField: string | null;
+  rowPartyField: string | null;
+  ownerRole: string | null;
   insertWithCheckTrue: boolean;
   auditTriggerSkip: boolean;
 }
@@ -40,6 +43,7 @@ export function parseModels(models: readonly RawModel[]): ParsedModel[] {
 function parseModel(model: RawModel): ParsedModel {
   const docLines = (model.documentation ?? "").split(/\r?\n/);
   let caseScoped: ParsedModel["caseScoped"] = null;
+  let ownerRole: string | null = null;
   let insertWithCheckTrue = false;
   let auditTriggerSkip = false;
 
@@ -51,6 +55,11 @@ function parseModel(model: RawModel): ParsedModel {
         throw new Error(`${model.name}: @case-scoped via=${via} not supported (only "id" is recognised)`);
       }
       caseScoped = { scopeColumn: via === "id" ? "id" : "case_id" };
+      continue;
+    }
+    const owner = line.match(/^\s*@owner-role\s+(\S+)\s*$/);
+    if (owner) {
+      ownerRole = owner[1]!;
       continue;
     }
     if (/^\s*@insert-with-check\s+true\s*$/.test(line)) {
@@ -66,7 +75,15 @@ function parseModel(model: RawModel): ParsedModel {
   if (rowRoleFields.length > 1) {
     throw new Error(`${model.name}: at most one field may carry @row-role (found ${rowRoleFields.length})`);
   }
+  const rowPartyFields = fields.filter((f) => f.isRowParty);
+  if (rowPartyFields.length > 1) {
+    throw new Error(`${model.name}: at most one field may carry @row-party (found ${rowPartyFields.length})`);
+  }
+  if (rowRoleFields.length > 0 && rowPartyFields.length > 0) {
+    throw new Error(`${model.name}: @row-role and @row-party are mutually exclusive on a model`);
+  }
   const rowRoleField = rowRoleFields[0]?.columnName ?? null;
+  const rowPartyField = rowPartyFields[0]?.columnName ?? null;
 
   return {
     name: model.name,
@@ -74,6 +91,8 @@ function parseModel(model: RawModel): ParsedModel {
     fields,
     caseScoped,
     rowRoleField,
+    rowPartyField,
+    ownerRole,
     insertWithCheckTrue,
     auditTriggerSkip
   };
@@ -82,11 +101,16 @@ function parseModel(model: RawModel): ParsedModel {
 function parseField(field: RawField): ParsedField {
   const docLines = (field.documentation ?? "").split(/\r?\n/);
   let isRowRole = false;
+  let isRowParty = false;
   const access: AccessGrant[] = [];
 
   for (const line of docLines) {
     if (/^\s*@row-role\s*$/.test(line)) {
       isRowRole = true;
+      continue;
+    }
+    if (/^\s*@row-party\s*$/.test(line)) {
+      isRowParty = true;
       continue;
     }
     const m = line.match(/^\s*@access\s+(.+)\s*$/);
@@ -99,6 +123,7 @@ function parseField(field: RawField): ParsedField {
     name: field.name,
     columnName: field.dbName ?? field.name,
     isRowRole,
+    isRowParty,
     access
   };
 }

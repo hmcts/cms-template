@@ -1,0 +1,21 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+/// @case-scoped
+/// @owner-role [CREATOR]
+model CaseParty {
+  id     String @id @default(uuid()) @db.Uuid
+  caseId String @map("case_id") @db.Uuid
+  role   String
+  rank   Int
+
+  /// @access CREATOR:CR
+  userId String @map("user_id")
+
+  @@map("case_party")
+}

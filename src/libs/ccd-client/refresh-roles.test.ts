@@ -24,13 +24,13 @@ afterEach(() => {
 
 describe("refreshAllCaseRoles", () => {
   it("should populate session.caseRoles with all the user's live assignments", async () => {
-    resolveMock.mockResolvedValue({ "case-1": ["[CREATOR]"], "case-2": ["[SPONSOR_1]"] });
+    resolveMock.mockResolvedValue({ "case-1": ["[CREATOR]"], "case-2": ["[SPONSOR]"] });
     const req = makeReq();
 
     await refreshAllCaseRoles(req);
 
     expect(resolveMock).toHaveBeenCalledWith("bearer-x", "user-1");
-    expect(req.session.caseRoles).toEqual({ "case-1": ["[CREATOR]"], "case-2": ["[SPONSOR_1]"] });
+    expect(req.session.caseRoles).toEqual({ "case-1": ["[CREATOR]"], "case-2": ["[SPONSOR]"] });
   });
 
   it("should await session.save before resolving", async () => {
@@ -55,24 +55,24 @@ describe("refreshAllCaseRoles", () => {
 describe("refreshCaseRoles", () => {
   it("should fetch roles for one case and merge into the existing cache", async () => {
     resolveMock.mockResolvedValue(["[CREATOR]"]);
-    const req = makeReq({ caseRoles: { "case-other": ["[SPONSOR_2]"] } });
+    const req = makeReq({ caseRoles: { "case-other": ["[SPONSOR]"] } });
 
     await refreshCaseRoles(req, "case-new");
 
     expect(resolveMock).toHaveBeenCalledWith("bearer-x", "user-1", "case-new");
     expect(req.session.caseRoles).toEqual({
-      "case-other": ["[SPONSOR_2]"],
+      "case-other": ["[SPONSOR]"],
       "case-new": ["[CREATOR]"]
     });
   });
 
   it("should overwrite a stale entry for the same case", async () => {
-    resolveMock.mockResolvedValue(["[CREATOR]", "[SPONSOR_1]"]);
+    resolveMock.mockResolvedValue(["[CREATOR]", "[SPONSOR]"]);
     const req = makeReq({ caseRoles: { "case-1": ["[CREATOR]"] } });
 
     await refreshCaseRoles(req, "case-1");
 
-    expect(req.session.caseRoles["case-1"]).toEqual(["[CREATOR]", "[SPONSOR_1]"]);
+    expect(req.session.caseRoles["case-1"]).toEqual(["[CREATOR]", "[SPONSOR]"]);
   });
 
   it("should no-op when no user is on the session", async () => {

@@ -1,10 +1,8 @@
 import type { Response } from "express";
-import { loadStatementContent } from "#case";
+import { loadStatementContent, SPONSOR } from "#case";
 import { requireRole } from "#oidc";
-import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { CaseState, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 import { cy, en } from "./confirmation.i18n.js";
-
-const SPONSOR_ROLES = ["[SPONSOR_1]", "[SPONSOR_2]"];
 
 /**
  * Sponsor confirmation + view-your-statement. Readable in AWAITING_SPONSOR
@@ -21,4 +19,4 @@ const getHandler = async (req: RequestWithCaseState, res: Response) => {
   res.render("sponsor-confirmation", { en, cy, reference: req.caseRef, statement: statement ?? "" });
 };
 
-export const GET = [prismaClient(), requireRole("citizen", SPONSOR_ROLES), requireCaseState("AWAITING_SPONSOR", "AWAITING_REVIEW"), getHandler];
+export const GET = [prismaClient(), requireRole("citizen", [SPONSOR]), requireCaseState(CaseState.AWAITING_SPONSOR, CaseState.AWAITING_REVIEW), getHandler];

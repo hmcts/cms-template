@@ -1,3 +1,4 @@
+export { type CaseRole, CREATOR, SPONSOR } from "./access/roles.js";
 export { type ApplicantWithAddress, loadApplicant } from "./applicant/applicant-service.js";
 export {
   ApplicationNotReadyError,
@@ -6,10 +7,19 @@ export {
   commitApplicationSubmission,
   isApplicationComplete,
   loadApplication,
+  loadSponsorParties,
+  sponsorByRank,
   syncApplicationToCcd
 } from "./application/application-service.js";
-export { createDraftCase, findCaseForCitizen, findDraftCaseForCitizen } from "./case-service.js";
-export { commitEndorsement, type EndorsementResult, loadStatementContent, saveStatement, syncEndorsementToCcd } from "./sponsor/endorsement-service.js";
+export { createDraftCase, findCaseForCitizen } from "./case-service.js";
+export {
+  commitEndorsement,
+  confirmEndorsement,
+  type EndorsementResult,
+  loadStatementContent,
+  saveStatement,
+  syncEndorsementToCcd
+} from "./sponsor/endorsement-service.js";
 export {
   type ApprovedDeveloper,
   listApprovedDevelopers,

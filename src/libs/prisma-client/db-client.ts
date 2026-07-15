@@ -13,15 +13,20 @@ export type ScopedClient = Omit<Prisma.TransactionClient, "$transaction">;
 export interface CaseScopedUser {
   id: string;
   roles: string[];
+  // The caller's `case_party` row ids on this case (gate 2b — service-owned
+  // party membership, not RAS). Empty list → `app.party_ids=''`, which
+  // `app_parties()` reads as deny-all. See docs/ACCESS_CONTROL.md.
+  parties: string[];
 }
 
 /**
  * Open a case-scoped transaction.
  *
  *   `SET LOCAL ROLE app_user` so RLS applies for the duration of the txn
- *   `set_config('app.user_id',    user.id,           true)`
- *   `set_config('app.case_id',    caseId,            true)`
+ *   `set_config('app.user_id',    user.id,             true)`
+ *   `set_config('app.case_id',    caseId,              true)`
  *   `set_config('app.user_roles', user.roles join ',', true)`
+ *   `set_config('app.party_ids',  user.parties join ',', true)`
  *
  * Everything `fn` does on `db` is filtered and audited by Postgres.
  *
@@ -34,6 +39,7 @@ export async function withCase<T>(user: CaseScopedUser, caseId: string, fn: (db:
     await tx.$executeRaw`SELECT set_config('app.user_id', ${user.id}, true)`;
     await tx.$executeRaw`SELECT set_config('app.case_id', ${caseId}, true)`;
     await tx.$executeRaw`SELECT set_config('app.user_roles', ${user.roles.join(",")}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.party_ids', ${user.parties.join(",")}, true)`;
     return fn(tx);
   });
 }

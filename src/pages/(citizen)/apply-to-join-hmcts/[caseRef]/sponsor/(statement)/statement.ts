@@ -1,8 +1,8 @@
 import type { Response } from "express";
 import { z } from "zod";
-import { loadStatementContent, saveStatement } from "#case";
+import { loadStatementContent, SPONSOR, saveStatement } from "#case";
 import { requireRole } from "#oidc";
-import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { CaseState, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 import { singleFieldError } from "#zod-validation";
 import { cy, en } from "./statement.i18n.js";
 
@@ -10,7 +10,10 @@ const BACK = "review";
 const NEXT = "check-answers";
 const MIN = 10;
 const MAX = 2000;
-const SPONSOR_ROLES = ["[SPONSOR_1]", "[SPONSOR_2]"];
+const FORBIDDEN_LOCALS = {
+  en: { title: "You do not have permission to view this page", back: "Return to start", signOut: "Sign out" },
+  cy: { title: "Nid oes gennych ganiatâd i weld y dudalen hon", back: "Dychwelyd i'r dudalen ddechrau", signOut: "Allgofnodi" }
+};
 
 const schema = z.object({
   statement: z.string().trim().min(1, "required").min(MIN, "tooShort").max(MAX, "tooLong")
@@ -26,19 +29,17 @@ const postHandler = async (req: RequestWithCaseState, res: Response) => {
   if (!parsed.success) {
     return render(req, res, req.body, { statement: singleFieldError(parsed.error) });
   }
-  // The caller's own case role, resolved by prismaClient() from the session
-  // and gated by requireRole — never a client value. It becomes
-  // supporting_statement.role and must satisfy the row policy `role = ANY(app_roles())`.
-  const role = sponsorRole(req.caseRoles);
-  await req.dbTx((db) => saveStatement(db, req.caseId, role, parsed.data.statement));
+  // The caller's own case_party id, resolved by prismaClient() from the
+  // service-owned party table — never a client value. Belt and braces: RLS
+  // already denies a partyId not in app.party_ids. It becomes
+  // supporting_statement.party_id. See docs/role-rework.
+  const partyId = req.parties[0];
+  if (!partyId) {
+    return res.status(403).render("_errors/forbidden", FORBIDDEN_LOCALS);
+  }
+  await req.dbTx((db) => saveStatement(db, req.caseId, partyId, parsed.data.statement));
   res.redirect(302, `/apply-to-join-hmcts/${req.params.caseRef}/sponsor/${NEXT}`);
 };
-
-// A sponsor holds exactly one slot in practice (the two slots go to two
-// distinct people at submit); if both are somehow present, prefer SPONSOR_1.
-function sponsorRole(roles: string[]): string {
-  return roles.includes("[SPONSOR_1]") ? "[SPONSOR_1]" : "[SPONSOR_2]";
-}
 
 function render(req: RequestWithCaseState, res: Response, values: Record<string, unknown>, errors: Record<string, string>): void {
   res.render("statement", {
@@ -53,6 +54,6 @@ function render(req: RequestWithCaseState, res: Response, values: Record<string,
   });
 }
 
-const guards = [prismaClient(), requireRole("citizen", SPONSOR_ROLES), requireCaseState("AWAITING_SPONSOR")];
+const guards = [prismaClient(), requireRole("citizen", [SPONSOR]), requireCaseState(CaseState.AWAITING_SPONSOR)];
 export const GET = [...guards, getHandler];
 export const POST = [...guards, postHandler];

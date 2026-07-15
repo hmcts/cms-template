@@ -1,4 +1,11 @@
-import { type CaseState, withBypass } from "#prisma-client";
+import { CaseState, withBypass } from "#prisma-client";
+
+// The number of sponsor parties a case requires. The journey collects exactly
+// two, so this is the single rule for BOTH gates: submission (isApplicationComplete)
+// and endorsement completion (sponsorEndorsementStatus). Gating the two on the
+// same value avoids a case that can submit + receive RAS grants yet never
+// complete (docs/role-rework F3/F9).
+export const EXPECTED_SPONSORS = 2;
 
 export interface ApprovedDeveloper {
   userId: string;
@@ -11,19 +18,22 @@ export interface SponsoredCase {
   applicantName: string;
   state: CaseState;
   ccdRef: string;
-  // Which sponsor roles have already filed a supporting statement on this
-  // case. Lets the dashboard show "provide" vs "view" for the caller's own
-  // role without a second read. Cross-role, so populated under withBypass.
-  endorsedRoles: string[];
+  // Whether the *calling* sponsor has already filed their supporting statement
+  // on this case. Lets the dashboard show "provide" vs "view" without a second
+  // read. Party-matched (caller's uid → their case_party row → statement), so
+  // populated under withBypass.
+  callerHasEndorsed: boolean;
 }
 
+/**
+ * Endorsement progress on a case, N-ready: how many distinct sponsor parties
+ * have filed a statement versus how many sponsor parties there are.
+ */
 export interface SponsorEndorsementStatus {
-  sponsor1: boolean;
-  sponsor2: boolean;
-  both: boolean;
+  endorsed: number;
+  required: number;
+  all: boolean;
 }
-
-const SPONSOR_ROLES = ["[SPONSOR_1]", "[SPONSOR_2]"];
 
 /**
  * Developers whose case is APPROVED — the pool a citizen can pick sponsors
@@ -34,7 +44,7 @@ const SPONSOR_ROLES = ["[SPONSOR_1]", "[SPONSOR_2]"];
 export async function listApprovedDevelopers(excludeUid: string): Promise<ApprovedDeveloper[]> {
   return withBypass(async (db) => {
     const applicants = await db.applicant.findMany({
-      where: { userId: { not: null }, case: { state: "APPROVED" } },
+      where: { userId: { not: null }, case: { state: CaseState.APPROVED } },
       select: { userId: true, firstName: true, lastName: true }
     });
     return applicants
@@ -45,13 +55,14 @@ export async function listApprovedDevelopers(excludeUid: string): Promise<Approv
 
 /**
  * The local cases a citizen sponsors, resolved from the CCD ids their session
- * caseRoles grant [SPONSOR_1|2] on. Cross-case aggregate (no local case id in
- * hand, and the sponsor doesn't hold [CREATOR]) → withBypass; returns only the
- * applicant name + reference + state that [SPONSOR_1|2] may already read.
- * CCD ids with no matching local case are skipped (a grant could exist for a
- * case not mirrored locally). Ordered by applicant name for determinism.
+ * caseRoles grant [SPONSOR] on. Cross-case aggregate (no local case id in hand,
+ * and the sponsor doesn't hold [CREATOR]) → withBypass; returns only the
+ * applicant name + reference + state a sponsor may already read. CCD ids with
+ * no matching local case are skipped. `callerHasEndorsed` is party-matched:
+ * the caller's uid → their `case_party` row on that case → whether a statement
+ * for that party exists. Ordered by applicant name for determinism.
  */
-export async function listSponsoredCases(ccdIds: string[]): Promise<SponsoredCase[]> {
+export async function listSponsoredCases(callerUid: string, ccdIds: string[]): Promise<SponsoredCase[]> {
   if (ccdIds.length === 0) {
     return [];
   }
@@ -65,7 +76,10 @@ export async function listSponsoredCases(ccdIds: string[]): Promise<SponsoredCas
             reference: true,
             state: true,
             applicant: { select: { firstName: true, lastName: true } },
-            supportingStatements: { select: { role: true } }
+            parties: {
+              where: { role: "SPONSOR", userId: callerUid },
+              select: { supportingStatements: { where: { submittedAt: { not: null } }, select: { id: true } } }
+            }
           }
         }
       }
@@ -77,25 +91,34 @@ export async function listSponsoredCases(ccdIds: string[]): Promise<SponsoredCas
         state: v.case.state,
         ccdRef: v.ccdRef,
         applicantName: `${v.case.applicant?.firstName ?? ""} ${v.case.applicant?.lastName ?? ""}`.trim(),
-        endorsedRoles: v.case.supportingStatements.map((s) => s.role).filter((r) => SPONSOR_ROLES.includes(r))
+        callerHasEndorsed: v.case.parties.some((p) => p.supportingStatements.length > 0)
       }))
       .sort((a, b) => a.applicantName.localeCompare(b.applicantName));
   });
 }
 
 /**
- * Which sponsor slots have filed a supporting statement on this case. The
- * caller's own row-role scope hides the other sponsor's row, so "have both
- * endorsed?" is a cross-role aggregate → withBypass. Returns only presence
- * booleans, nothing a sponsor couldn't already infer — no statement content.
+ * Endorsement progress on a case: distinct sponsor parties that have CONFIRMED
+ * (statement.submittedAt set on check-answers, not merely drafted) vs the number
+ * of sponsor parties. Cross-party aggregate (each sponsor's @row-party scope
+ * hides the others) → withBypass. Returns only counts, nothing a sponsor
+ * couldn't already infer — no statement content.
+ *
+ * `all` is true only when every sponsor party has confirmed AND the full
+ * expected set is present (F6/F9, docs/role-rework): a drafted-but-unconfirmed
+ * statement never completes the case, and a degenerate one-sponsor case never
+ * flips off a single endorsement.
  */
 export async function sponsorEndorsementStatus(caseId: string): Promise<SponsorEndorsementStatus> {
   return withBypass(async (db) => {
-    const rows = await db.supportingStatement.findMany({ where: { caseId }, select: { role: true } });
-    const roles = new Set(rows.map((r) => r.role));
-    const sponsor1 = roles.has("[SPONSOR_1]");
-    const sponsor2 = roles.has("[SPONSOR_2]");
-    return { sponsor1, sponsor2, both: sponsor1 && sponsor2 };
+    const [parties, statements] = await Promise.all([
+      db.caseParty.findMany({ where: { caseId, role: "SPONSOR" }, select: { id: true } }),
+      db.supportingStatement.findMany({ where: { caseId, submittedAt: { not: null } }, select: { partyId: true } })
+    ]);
+    const sponsorIds = new Set(parties.map((p) => p.id));
+    const endorsed = new Set(statements.map((s) => s.partyId).filter((id) => sponsorIds.has(id))).size;
+    const required = sponsorIds.size;
+    return { endorsed, required, all: required === EXPECTED_SPONSORS && endorsed === required };
   });
 }
 

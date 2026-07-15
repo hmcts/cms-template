@@ -4,13 +4,15 @@ import type { CmsUser } from "../session-user.js";
 import { setUser } from "./set-user.js";
 
 describe("setUser", () => {
-  it("should leave req.user undefined when the session has no user", () => {
+  it("should leave req.user undefined and mark not signed in when the session has no user", () => {
     const req = { session: {} } as unknown as Request;
+    const res = { locals: {} } as unknown as Response;
     const next = vi.fn() as unknown as NextFunction;
 
-    setUser()(req, {} as Response, next);
+    setUser()(req, res, next);
 
     expect(req.user).toBeUndefined();
+    expect(res.locals.isSignedIn).toBe(false);
     expect(next).toHaveBeenCalledOnce();
   });
 
@@ -27,11 +29,13 @@ describe("setUser", () => {
       refreshToken: "r"
     };
     const req = { session: { user } } as unknown as Request;
+    const res = { locals: {} } as unknown as Response;
     const next = vi.fn() as unknown as NextFunction;
 
-    setUser()(req, {} as Response, next);
+    setUser()(req, res, next);
 
     expect(req.user).toBe(user);
+    expect(res.locals.isSignedIn).toBe(true);
     expect(next).toHaveBeenCalledOnce();
   });
 });

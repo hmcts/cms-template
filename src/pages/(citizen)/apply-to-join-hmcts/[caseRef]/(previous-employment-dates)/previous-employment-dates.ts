@@ -1,6 +1,6 @@
 import type { Response } from "express";
 import { requireRole } from "#oidc";
-import { prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
+import { CaseState, prismaClient, type RequestWithCaseState, requireCaseState } from "#prisma-client";
 import { parseMonthYear } from "#zod-validation";
 import { cy, en } from "./previous-employment-dates.i18n.js";
 
@@ -65,5 +65,5 @@ function render(req: RequestWithCaseState, res: Response, values: Record<string,
   res.render("previous-employment-dates", { en, cy, values, errors, backHref: `/apply-to-join-hmcts/${req.params.caseRef}/${BACK}` });
 }
 
-export const GET = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), getHandler];
-export const POST = [requireRole("citizen"), prismaClient(), requireCaseState("DRAFT"), postHandler];
+export const GET = [requireRole("citizen"), prismaClient(), requireCaseState(CaseState.DRAFT), getHandler];
+export const POST = [requireRole("citizen"), prismaClient(), requireCaseState(CaseState.DRAFT), postHandler];

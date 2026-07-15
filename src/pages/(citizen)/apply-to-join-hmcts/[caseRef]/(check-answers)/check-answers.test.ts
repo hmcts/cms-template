@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadApplicant = vi.hoisted(() => vi.fn());
 const loadApplication = vi.hoisted(() => vi.fn());
+const loadSponsorParties = vi.hoisted(() => vi.fn());
 const resolveSponsorNames = vi.hoisted(() => vi.fn());
 const commitApplicationSubmission = vi.hoisted(() => vi.fn());
 const syncApplicationToCcd = vi.hoisted(() => vi.fn());
@@ -13,16 +14,20 @@ const { ApplicationSyncError } = vi.hoisted(() => ({
 vi.mock("#case", () => ({
   loadApplicant,
   loadApplication,
+  loadSponsorParties,
   resolveSponsorNames,
   commitApplicationSubmission,
   syncApplicationToCcd,
   isApplicationComplete,
-  ApplicationSyncError
+  ApplicationSyncError,
+  // Pure helper — use the real logic, not a stub, since render() reads its result.
+  sponsorByRank: (parties: { userId: string; rank: number }[], rank: number) => parties.find((p) => p.rank === rank)?.userId
 }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {}
+  requireCaseState: () => () => {},
+  CaseState: { DRAFT: "DRAFT", AWAITING_SPONSOR: "AWAITING_SPONSOR", AWAITING_REVIEW: "AWAITING_REVIEW", APPROVED: "APPROVED", REJECTED: "REJECTED" }
 }));
 
 import { POST } from "./check-answers.js";
@@ -45,6 +50,10 @@ function run() {
 beforeEach(() => {
   loadApplicant.mockReset().mockResolvedValue({});
   loadApplication.mockReset().mockResolvedValue({});
+  loadSponsorParties.mockReset().mockResolvedValue([
+    { userId: "s1", rank: 1 },
+    { userId: "s2", rank: 2 }
+  ]);
   resolveSponsorNames.mockReset().mockResolvedValue({});
   commitApplicationSubmission.mockReset().mockResolvedValue({ ccdRef: "999" });
   syncApplicationToCcd.mockReset().mockResolvedValue(undefined);

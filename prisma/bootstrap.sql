@@ -30,10 +30,15 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 -- ----- Session-variable helpers -----
 --
 -- Set once per transaction by `withCase()`:
---   SELECT set_config('app.case_id',    '<uuid>',         true);
---   SELECT set_config('app.user_roles', 'CREATOR,SPONSOR_1', true);
---   SELECT set_config('app.user_id',    '<uuid>',         true);  -- audit only
---   SELECT set_config('app.bypass_rls', 'true',           true);  -- withBypass only
+--   SELECT set_config('app.case_id',    '<uuid>',            true);
+--   SELECT set_config('app.user_roles', 'CITIZEN,[SPONSOR]', true);
+--   SELECT set_config('app.party_ids',  '<uuid>,<uuid>',     true);  -- case_party ids
+--   SELECT set_config('app.user_id',    '<uuid>',            true);  -- audit only
+--   SELECT set_config('app.bypass_rls', 'true',              true);  -- withBypass only
+--
+-- `app.user_roles` carries capacity (RAS case roles + user type); `app.party_ids`
+-- carries the caller's `case_party` row ids on this case, resolved by the service
+-- (never RAS). See docs/ACCESS_CONTROL.md gate 2 and docs/CASE_FIELD_ACCESS.md.
 
 CREATE OR REPLACE FUNCTION app_case() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT NULLIF(current_setting('app.case_id', true), '')::uuid
@@ -43,6 +48,16 @@ CREATE OR REPLACE FUNCTION app_roles() RETURNS text[] LANGUAGE sql STABLE AS $$
   SELECT coalesce(
     string_to_array(NULLIF(current_setting('app.user_roles', true), ''), ','),
     ARRAY[]::text[]
+  )
+$$;
+
+-- The caller's `case_party` row ids on `app.case_id`. Consumed by @row-party
+-- policies (`<col> = ANY(app_parties())`). Empty/unset reads as deny-all, so a
+-- [SPONSOR] capacity grant with no party row matches no party-tagged rows.
+CREATE OR REPLACE FUNCTION app_parties() RETURNS uuid[] LANGUAGE sql STABLE AS $$
+  SELECT coalesce(
+    string_to_array(NULLIF(current_setting('app.party_ids', true), ''), ',')::uuid[],
+    ARRAY[]::uuid[]
   )
 $$;
 
@@ -125,7 +140,7 @@ BEGIN
   END IF;
 
   INSERT INTO case_event (
-    case_id, revision, event_id, actor, actor_roles,
+    case_id, revision, event_id, actor, actor_roles, actor_parties,
     table_name, op, row_id, before, after
   )
   VALUES (
@@ -133,6 +148,7 @@ BEGIN
     TG_TABLE_NAME || '.' || left(TG_OP, 1),
     coalesce(app_user(), '00000000-0000-0000-0000-000000000000'::uuid),
     app_roles(),
+    app_parties(),
     TG_TABLE_NAME, left(TG_OP, 1)::"AuditOp",
     v_row_id, v_before, v_after
   );

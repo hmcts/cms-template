@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadApplicant = vi.hoisted(() => vi.fn());
 const loadApplication = vi.hoisted(() => vi.fn());
-vi.mock("#case", () => ({ loadApplicant, loadApplication }));
+vi.mock("#case", () => ({ loadApplicant, loadApplication, SPONSOR: "[SPONSOR]" }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   prismaClient: () => () => {},
-  requireCaseState: () => () => {}
+  requireCaseState: () => () => {},
+  CaseState: { DRAFT: "DRAFT", AWAITING_SPONSOR: "AWAITING_SPONSOR", AWAITING_REVIEW: "AWAITING_REVIEW", APPROVED: "APPROVED", REJECTED: "REJECTED" }
 }));
 
 import { GET } from "./review.js";

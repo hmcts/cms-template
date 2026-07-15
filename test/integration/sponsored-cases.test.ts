@@ -7,13 +7,20 @@ const DB_URL = process.env.DATABASE_URL ?? "postgresql://hmcts@localhost:5432/cm
 
 const admin = new pg.Pool({ connectionString: DB_URL });
 
-// Two APPROVED cases with an applicant + ccd mirror; the citizen sponsors B only.
+// Two AWAITING_SPONSOR cases with an applicant + ccd mirror; the caller is a
+// sponsor party on both. On CASE-B the caller has filed a statement; on CASE-C
+// they have not — so callerHasEndorsed differs.
 const CASE_B = randomUUID();
 const CASE_C = randomUUID();
 const CCD_B = `ccd-${randomUUID()}`;
 const CCD_C = `ccd-${randomUUID()}`;
+const CALLER_UID = randomUUID();
+const PARTY_B = randomUUID();
+const PARTY_C = randomUUID();
 
 beforeAll(async () => {
+  await admin.query("DELETE FROM supporting_statement WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
+  await admin.query("DELETE FROM case_party WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
   await admin.query("DELETE FROM applicant WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
   await admin.query("DELETE FROM ccd_case_view WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
   await admin.query("DELETE FROM case_data WHERE id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
@@ -36,9 +43,25 @@ beforeAll(async () => {
        ($4, $5, 'Sam', 'Backer', 'AWAITING_SPONSOR', $6)`,
     [randomUUID(), CASE_B, CCD_B, randomUUID(), CASE_C, CCD_C]
   );
+  // The caller is a sponsor party on both cases.
+  await admin.query(
+    `INSERT INTO case_party (id, case_id, role, rank, user_id) VALUES
+       ($1, $2, 'SPONSOR', 1, $3),
+       ($4, $5, 'SPONSOR', 1, $3)`,
+    [PARTY_B, CASE_B, CALLER_UID, PARTY_C, CASE_C]
+  );
+  // On CASE-B the caller has already CONFIRMED (submitted_at set); on CASE-C
+  // they have not. callerHasEndorsed counts confirmations, not drafts (F6).
+  await admin.query("INSERT INTO supporting_statement (id, case_id, party_id, content, submitted_at) VALUES ($1, $2, $3, 'my statement', now())", [
+    randomUUID(),
+    CASE_B,
+    PARTY_B
+  ]);
 });
 
 afterAll(async () => {
+  await admin.query("DELETE FROM supporting_statement WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
+  await admin.query("DELETE FROM case_party WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
   await admin.query("DELETE FROM applicant WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
   await admin.query("DELETE FROM ccd_case_view WHERE case_id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
   await admin.query("DELETE FROM case_data WHERE id = ANY($1::uuid[])", [[CASE_B, CASE_C]]);
@@ -46,16 +69,16 @@ afterAll(async () => {
 });
 
 describe("listSponsoredCases (withBypass over RLS)", () => {
-  it("should return only the cases the citizen sponsors, with applicant name and state", async () => {
-    const cases = await listSponsoredCases([CCD_B]);
-    expect(cases).toEqual([{ reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: CCD_B, endorsedRoles: [] }]);
+  it("should return only the cases the caller sponsors, with applicant name, state, and party-matched endorsement", async () => {
+    const cases = await listSponsoredCases(CALLER_UID, [CCD_B]);
+    expect(cases).toEqual([{ reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: CCD_B, callerHasEndorsed: true }]);
   });
 
-  it("should resolve multiple sponsored ccd ids and skip unknown ones", async () => {
-    const cases = await listSponsoredCases([CCD_B, CCD_C, "ccd-does-not-exist"]);
+  it("should resolve multiple sponsored ccd ids, skip unknown ones, and reflect per-case endorsement", async () => {
+    const cases = await listSponsoredCases(CALLER_UID, [CCD_B, CCD_C, "ccd-does-not-exist"]);
     expect(cases).toEqual([
-      { reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: CCD_B, endorsedRoles: [] },
-      { reference: "SPON-C", applicantName: "Sam Backer", state: "AWAITING_SPONSOR", ccdRef: CCD_C, endorsedRoles: [] }
+      { reference: "SPON-B", applicantName: "Robin Sponsor", state: "AWAITING_SPONSOR", ccdRef: CCD_B, callerHasEndorsed: true },
+      { reference: "SPON-C", applicantName: "Sam Backer", state: "AWAITING_SPONSOR", ccdRef: CCD_C, callerHasEndorsed: false }
     ]);
   });
 });

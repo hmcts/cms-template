@@ -1,6 +1,6 @@
 import { submitEvent } from "#ccd-client";
 import type { CmsUser } from "#oidc";
-import type { ScopedClient } from "#prisma-client";
+import { CaseState, type ScopedClient } from "#prisma-client";
 import { ApplicationNotReadyError, ApplicationSyncError } from "../application/application-service.js";
 import type { SponsorEndorsementStatus } from "./sponsor.js";
 
@@ -15,30 +15,19 @@ export interface EndorsementResult {
 }
 
 /**
- * Record a sponsor's endorsement locally, and — if this endorsement completed
- * the pair — advance the case to AWAITING_REVIEW. Must run inside `req.dbTx(...)`
- * so it commits before the caller renders/redirects and before the CCD sync;
- * no Postgres connection is held across the downstream HTTP calls.
+ * Confirm the caller's endorsement: stamp `submittedAt` on their own supporting
+ * statement (the draft written earlier on the statement page). This is the act
+ * that counts toward completion — a saved-but-unconfirmed draft does NOT (F6,
+ * docs/role-rework), so one sponsor confirming can no longer flip the case and
+ * lock the other out of their own check-answers. Must run inside `req.dbTx(...)`.
  *
- * The local database is the system of record (PROJECT_SPECIFICATION § "Case
- * storage and synchronisation"). Steps:
- *
- *   1. Confirm the caller's supporting statement exists (row-role scoped — it
- *      was written on the statement page in a prior, already-committed request).
- *   2. If both sponsors have filed (`status.both`, computed by the caller under
- *      withBypass — the other sponsor's row is hidden from the caller's row-role
- *      scope), attempt the AWAITING_SPONSOR → AWAITING_REVIEW transition.
- *
- * The transition is a state-guarded `updateMany`: under READ COMMITTED, Postgres
- * row-locks serialise two concurrent completing submits, so exactly one flips
- * the row (count === 1) and "completes" the pair — the other re-checks its WHERE
- * against the committed AWAITING_REVIEW row and matches 0. That count, not the
- * shared `status` read, decides who fires `sponsorsComplete`, so it fires once.
- *
- * Returns `{ ccdRef, completed }` for the sync step. Throws `ApplicationNotReadyError`
- * (before any write) if there's no statement or no CCD reference.
+ * The update is @row-party scoped to the caller's own party (`partyId` comes
+ * from `req.parties[0]`), so it can only ever touch their statement. Returns the
+ * case's CCD reference for the downstream sync. Throws `ApplicationNotReadyError`
+ * (before any write) if there's no non-empty statement or no CCD reference —
+ * the caller redirects back to the statement page in that case.
  */
-export async function commitEndorsement(db: ScopedClient, caseId: string, status: SponsorEndorsementStatus): Promise<EndorsementResult> {
+export async function confirmEndorsement(db: ScopedClient, caseId: string, partyId: string): Promise<string> {
   const content = (await loadStatementContent(db))?.trim();
   if (!content) {
     throw new ApplicationNotReadyError("no supporting statement to submit");
@@ -50,14 +39,33 @@ export async function commitEndorsement(db: ScopedClient, caseId: string, status
     throw new ApplicationNotReadyError("case has no CCD reference");
   }
 
-  if (!status.both) {
+  await db.supportingStatement.updateMany({ where: { caseId, partyId }, data: { submittedAt: new Date() } });
+  return ccdRef;
+}
+
+/**
+ * If every sponsor has confirmed (`status.all`, computed by the caller under
+ * withBypass AFTER `confirmEndorsement` — the other sponsor's row is hidden
+ * from the caller's @row-party scope), advance AWAITING_SPONSOR → AWAITING_REVIEW.
+ * Must run inside `req.dbTx(...)`.
+ *
+ * The transition is a state-guarded `updateMany`: under READ COMMITTED, Postgres
+ * row-locks serialise two concurrent completing submits, so exactly one flips
+ * the row (count === 1) and "completes" the pair — the other re-checks its WHERE
+ * against the committed AWAITING_REVIEW row and matches 0. That count, not the
+ * shared `status` read, decides who fires `sponsorsComplete`, so it fires once.
+ *
+ * Returns `{ ccdRef, completed }` for the sync step.
+ */
+export async function commitEndorsement(db: ScopedClient, caseId: string, ccdRef: string, status: SponsorEndorsementStatus): Promise<EndorsementResult> {
+  if (!status.all) {
     return { ccdRef, completed: false };
   }
 
-  const { count } = await db.case.updateMany({ where: { id: caseId, state: "AWAITING_SPONSOR" }, data: { state: "AWAITING_REVIEW" } });
+  const { count } = await db.case.updateMany({ where: { id: caseId, state: CaseState.AWAITING_SPONSOR }, data: { state: CaseState.AWAITING_REVIEW } });
   const completed = count === 1;
   if (completed) {
-    await db.ccdCaseView.updateMany({ where: { caseId }, data: { state: "AWAITING_REVIEW" } });
+    await db.ccdCaseView.updateMany({ where: { caseId }, data: { state: CaseState.AWAITING_REVIEW } });
   }
 
   return { ccdRef, completed };
@@ -84,18 +92,23 @@ export async function syncEndorsementToCcd(user: CmsUser, result: EndorsementRes
 }
 
 /**
- * Upsert the caller's supporting statement. The row-role read/write policies
- * scope by the caller's role, so `findFirst` returns only their own row and
- * there is at most one to update. No `(caseId, role)` unique constraint exists,
- * so this is a read-then-write rather than a Prisma `upsert`.
+ * Upsert the caller's supporting statement, keyed by their party. The
+ * `@@unique([caseId, partyId])` constraint (one statement per party) makes this
+ * a real Prisma `upsert`; the @row-party write policy still denies a partyId the
+ * caller doesn't hold in `app.party_ids`. See docs/CASE_FIELD_ACCESS.md.
+ *
+ * Editing content clears `submittedAt`: an already-confirmed statement that the
+ * sponsor comes back and edits must be re-confirmed on check-answers before it
+ * counts toward completion again (F6, docs/role-rework). Without this reset an
+ * edited-but-never-reconfirmed statement would keep its stale confirmation and
+ * could carry the case to AWAITING_REVIEW — the invariant submittedAt guards.
  */
-export async function saveStatement(db: ScopedClient, caseId: string, role: string, content: string): Promise<void> {
-  const existing = await db.supportingStatement.findFirst({ select: { id: true } });
-  if (existing) {
-    await db.supportingStatement.update({ where: { id: existing.id }, data: { content } });
-    return;
-  }
-  await db.supportingStatement.create({ data: { caseId, role, content } });
+export async function saveStatement(db: ScopedClient, caseId: string, partyId: string, content: string): Promise<void> {
+  await db.supportingStatement.upsert({
+    where: { caseId_partyId: { caseId, partyId } },
+    update: { content, submittedAt: null },
+    create: { caseId, partyId, content }
+  });
 }
 
 /** The caller's own supporting-statement content, if any (row-role scoped). */
