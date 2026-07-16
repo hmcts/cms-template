@@ -296,6 +296,94 @@ services:
       REFORM_TEAM: am
       REFORM_ENVIRONMENT: local
 
+  # --- XUI (Manage Cases) + CCD API gateway ---
+  #
+  # Runs the decentralised-events build of Expert UI (rpx-xui-webapp PR #5239,
+  # branch srt-mc-22-06-26) so `ext:*` CCD events redirect out to this service.
+  # See docs/ticket-10 and .docker/xui/pull-secrets.sh. Secrets come from the
+  # gitignored .docker/xui/secrets.env (pulled from the rpx-aat key vault); the
+  # decentralised routing is driven by DECENTRALISED_CASE_TYPE_CONFIG below.
+
+  # Node reverse proxy XUI's browser traffic reaches CCD through
+  # (services.ccd.componentApi). Enforces IDAM OAuth2 + S2S, forwards to the
+  # data store. Uses the `ccd_gateway` IDAM client + `ccd_gw` microservice.
+  ccd-api-gateway:
+    image: hmctsprod.azurecr.io/ccd/api-gateway-web:latest
+    depends_on:
+      ccd-data-store-api: { condition: service_started }
+      idam-simulator: { condition: service_started }
+      service-auth-provider: { condition: service_started }
+    ports: ["3453:3453"]
+    environment:
+      SERVER_PORT: 3453
+      IDAM_BASE_URL: http://idam-simulator:5062
+      IDAM_S2S_URL: http://service-auth-provider:4502
+      IDAM_SERVICE_NAME: ccd_gw
+      IDAM_SERVICE_KEY: AAAAAAAAAAAAAAAA
+      IDAM_OAUTH2_TOKEN_ENDPOINT: http://idam-simulator:5062/o/token
+      IDAM_OAUTH2_LOGOUT_ENDPOINT: "http://idam-simulator:5062/o/endSession?id_token_hint=:token"
+      IDAM_OAUTH2_CLIENT_ID: ccd_gateway
+      IDAM_OAUTH2_CLIENT_SECRET: ccd-gateway-idam-secret
+      PROXY_AGGREGATED: http://ccd-data-store-api:4452
+      PROXY_DATA: http://ccd-data-store-api:4452
+      PROXY_DEFINITION_IMPORT: http://ccd-definition-store-api:4451
+      ADDRESS_LOOKUP_DETECT_PROXY: "false"
+      SECURE_AUTH_COOKIE_ENABLED: "false"
+      CORS_ORIGIN_WHITELIST: "http://localhost:3010,http://localhost:3209"
+      CACHE_USER_INFO_ENABLED: "false"
+      APPINSIGHTS_INSTRUMENTATIONKEY: dummy
+
+  xui-webapp:
+    image: hmctsprod.azurecr.io/xui/webapp:pr-5239-3b814ce-20260625155624
+    depends_on:
+      redis: { condition: service_healthy }
+      ccd-api-gateway: { condition: service_started }
+      idam-simulator: { condition: service_started }
+      service-auth-provider: { condition: service_started }
+      am-role-assignment-service: { condition: service_started }
+    ports: ["3010:3000"]
+    env_file:
+      - .docker/xui/secrets.env
+    environment:
+      NODE_CONFIG_ENV: local
+      PORT: 3000
+      PROTOCOL: http
+      SECURE_COOKIE: "false"
+      # Feature toggles — keep the local surface minimal.
+      FEATURE_OIDC_ENABLED: "true"
+      FEATURE_REDIS_ENABLED: "true"
+      FEATURE_APP_INSIGHTS_ENABLED: "false"
+      FEATURE_SECURE_COOKIE_ENABLED: "false"
+      FEATURE_HELMET_ENABLED: "false"
+      FEATURE_TERMS_AND_CONDITIONS_ENABLED: "false"
+      FEATURE_PROXY_ENABLED: "false"
+      FEATURE_ACCESS_MANAGEMENT_ENABLED: "true"
+      REDISCLOUD_URL: redis://redis:6379
+      # IDAM — all server-side IDAM URLs use the docker-network name. XUI's
+      # node-lib dials the login URL server-side at boot (an OIDC config fetch),
+      # so `localhost` here refuses the connection and crashes the process
+      # (connect ::1:5062 → -111). The simulator advertises its localhost issuer
+      # to out-of-network callers, so the browser leg still resolves. See
+      # docs/ticket-10 § local XUI.
+      SERVICES_IDAM_API_URL: http://idam-simulator:5062
+      SERVICES_IDAM_LOGIN_URL: http://idam-simulator:5062
+      SERVICES_IDAM_CLIENT_ID: xuiwebapp
+      # A PATH, not a full URL — XUI prefixes its own base, so a full URL here
+      # produces a doubled redirect_uri (localhost:3010/http://localhost:3010/…).
+      SERVICES_IDAM_OAUTH_CALLBACK_URL: oauth2/callback
+      SERVICES_IDAM_ISS_URL: http://idam-simulator:5062/o
+      # CCD — browser traffic via the gateway, server reads via data-store/RAS.
+      SERVICES_CCD_COMPONENT_API: http://ccd-api-gateway:3453
+      SERVICES_CCD_DATA_STORE_API: http://ccd-data-store-api:4452
+      SERVICES_CCD_CASE_ASSIGNMENT_API: http://ccd-data-store-api:4452
+      SERVICES_S2S: http://service-auth-provider:4502
+      SERVICES_ROLE_ASSIGNMENT_API: http://am-role-assignment-service:4096
+      MICROSERVICE: xui_webapp
+      # THE decentralised knob: XUI redirects ext:* events for the CMS case type
+      # to cms-template on the host. See the decentralised-redirect util in the
+      # SRT branch — webUrl is prefixed onto /cases/{id}/event/{eventId}.
+      DECENTRALISED_CASE_TYPE_CONFIG: '{"CMS":{"webUrl":"http://localhost:3209"}}'
+
 volumes:
   cms-postgres-data:
   ccd-postgres-data:

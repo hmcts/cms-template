@@ -48,7 +48,11 @@ export async function createCase(user: CmsUser, shellData: CcdCaseViewData): Pro
   const caseTypeId = config.get<string>("ccd.caseTypeId");
   const dataStoreUrl = config.get<string>("ccd.dataStoreUrl");
 
-  const tokenResp = await ccdRequest<EventToken>(`${dataStoreUrl}/case-types/${caseTypeId}/event-triggers/createCase`, {
+  // The create event is `ext:createCase` — the ext: prefix makes XUI treat it
+  // as a decentralised event (its Create Case flow redirects here rather than
+  // rendering a CCD form). It's still a real CCD event; cms-template fires it
+  // to create the proxy case. See ccd-definition/CaseEvent.json + docs/ticket-10.
+  const tokenResp = await ccdRequest<EventToken>(`${dataStoreUrl}/case-types/${caseTypeId}/event-triggers/ext:createCase`, {
     method: "GET",
     userAccessToken: user.accessToken,
     accept: MIME_START_CASE_EVENT
@@ -63,7 +67,7 @@ export async function createCase(user: CmsUser, shellData: CcdCaseViewData): Pro
     accept: MIME_CREATE_CASE,
     body: JSON.stringify({
       data: shellData,
-      event: { id: "createCase", summary: "Application started", description: "Shell case created by cms-template" },
+      event: { id: "ext:createCase", summary: "Application started", description: "Shell case created by cms-template" },
       event_token: tokenResp.token,
       ignore_warning: true
     })

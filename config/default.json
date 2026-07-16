@@ -18,7 +18,7 @@
   },
   "ccd": {
     "caseTypeId": "CMS",
-    "jurisdictionId": "DTSSE",
+    "jurisdictionId": "CMS",
     "dataStoreUrl": "http://localhost:4452",
     "definitionStoreUrl": "http://localhost:4451"
   },
@@ -40,6 +40,6 @@
     "url": "http://localhost:4096"
   },
   "xui": {
-    "baseUri": "https://manage-case.aat.platform.hmcts.net"
+    "baseUri": "http://localhost:3010"
   }
 }

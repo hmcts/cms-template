@@ -34,6 +34,8 @@ Thumbs.db
 .env.local
 .env.*.local
 config/local.json
+# XUI local-stack secrets pulled from the rpx-aat Key Vault (see .docker/xui/pull-secrets.sh)
+.docker/xui/secrets.env
 config/local-*.json
 
 # Helm rendered values

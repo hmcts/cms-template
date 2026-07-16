@@ -1,0 +1,75 @@
+{% extends "_layouts/xui.njk" %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% set na = notProvided %}
+{% set detailsHref = base + "/details" %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+      {% if not complete %}
+        <div class="govuk-inset-text">
+          <h2 class="govuk-heading-m">{{ incompleteTitle }}</h2>
+          <p class="govuk-body">{{ incompleteIntro }}</p>
+        </div>
+      {% endif %}
+
+      {% set nameValue %}
+        {% if applicant.firstName and applicant.lastName %}{{ applicant.firstName }} {{ applicant.lastName }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set dobValue %}
+        {% if applicant.dateOfBirth %}{{ applicant.dateOfBirth | date }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set addressValue %}
+        {% if applicant.address and applicant.address.line1 %}
+          {{ applicant.address.line1 }}{% if applicant.address.line2 %}<br>{{ applicant.address.line2 }}{% endif %}<br>{{ applicant.address.town }}<br>{{ applicant.address.postcode }}
+        {% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set workedValue %}
+        {% if application.previouslyWorkedAtHmcts === true %}{{ yes }}{% elif application.previouslyWorkedAtHmcts === false %}{{ no }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set experienceValue %}
+        {% if application.experience %}{{ application.experience }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+
+      {% set rowsList = [
+        { key: { text: rows.name }, value: { html: nameValue }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.name }] } },
+        { key: { text: rows.dateOfBirth }, value: { html: dobValue }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.dateOfBirth }] } },
+        { key: { text: rows.address }, value: { html: addressValue }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.address }] } },
+        { key: { text: rows.previouslyWorked }, value: { html: workedValue }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.previouslyWorked }] } }
+      ] %}
+
+      {% if application.previouslyWorkedAtHmcts === true %}
+        {% set employmentValue %}
+          {% if application.previousEmploymentFrom and application.previousEmploymentTo %}{{ application.previousEmploymentFrom | date }} to {{ application.previousEmploymentTo | date }}{% else %}{{ na }}{% endif %}
+        {% endset %}
+        {% set rowsList = (rowsList.push({ key: { text: rows.employmentDates }, value: { html: employmentValue }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.employmentDates }] } }), rowsList) %}
+      {% endif %}
+
+      {% set experienceRow = { key: { text: rows.experience }, value: { html: experienceValue }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.experience }] } } %}
+      {% set firmNameRow = { key: { text: rows.firmName }, value: { text: solicitorDetails.firmName or na }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.firmName }] } } %}
+      {% set sraRow = { key: { text: rows.sraNumber }, value: { text: solicitorDetails.sraNumber or na }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.sraNumber }] } } %}
+      {% set sponsor1Row = { key: { text: rows.sponsor1 }, value: { text: sponsor1Name or na }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.sponsor1 }] } } %}
+      {% set sponsor2Row = { key: { text: rows.sponsor2 }, value: { text: sponsor2Name or na }, actions: { items: [{ href: detailsHref, text: change, visuallyHiddenText: rows.sponsor2 }] } } %}
+
+      {% set rowsList = (rowsList.push(experienceRow), rowsList) %}
+      {% set rowsList = (rowsList.push(firmNameRow), rowsList) %}
+      {% set rowsList = (rowsList.push(sraRow), rowsList) %}
+      {% set rowsList = (rowsList.push(sponsor1Row), rowsList) %}
+      {% set rowsList = (rowsList.push(sponsor2Row), rowsList) %}
+
+      {{ govukSummaryList({ rows: rowsList }) }}
+
+      {% if complete %}
+        <h2 class="govuk-heading-m">{{ submitHeading }}</h2>
+        <p class="govuk-body">{{ submitIntro }}</p>
+        <form method="post" novalidate>
+          {{ govukButton({ text: submit }) }}
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

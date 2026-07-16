@@ -79,15 +79,39 @@ createServer(async (req, res) => {
       return;
     }
 
-    // ccd-user-profile-api stub. ccd-definition-store-api calls
-    // PUT /user-profile/users after every import to set workbasket
-    // defaults; cms-template doesn't use XUI's case list so we just
-    // return 200.
-    if (req.method === "PUT" && req.url === "/user-profile/users") {
-      await readJson(req).catch(() => ({}));
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end("{}");
-      return;
+    // ccd-user-profile-api stub. ccd-definition-store-api PUTs after every
+    // import to set workbasket defaults (we just 200 it). The data-store GETs
+    // it to resolve a user's jurisdictions/default case type — this is what
+    // powers XUI's Create Case screen. Without a real user-profile-api we
+    // return every user the single CMS jurisdiction + CMS default so any
+    // signed-in professional can create a case. Response shape matches CCD's
+    // UserDefault contract (user_profiles[].jurisdictions + work_basket_default_*).
+    if (req.url === "/user-profile/users" || req.url.startsWith("/user-profile/users?")) {
+      if (req.method === "PUT") {
+        await readJson(req).catch(() => ({}));
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end("{}");
+        return;
+      }
+      if (req.method === "GET") {
+        // CCD passes the target user in the `email-ids-users-to-find` header.
+        const userId = req.headers["email-ids-users-to-find"] || "unknown@dev.local";
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            user_profiles: [
+              {
+                id: userId,
+                jurisdictions: [{ id: "CMS", name: "Case Management System" }],
+                work_basket_default_jurisdiction: "CMS",
+                work_basket_default_case_type: "CMS",
+                work_basket_default_state: "Draft"
+              }
+            ]
+          })
+        );
+        return;
+      }
     }
 
     res.writeHead(404);

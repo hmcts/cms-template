@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import { createDraftCase, findCaseForCitizen } from "#case";
+import { refreshCaseRoles } from "#ccd-client";
 import { type AuthenticatedRequest, requireRole } from "#oidc";
 import { CaseState } from "#prisma-client";
 import { cy, en } from "./start.i18n.js";
@@ -26,7 +27,10 @@ const postHandler = async (req: AuthenticatedRequest, res: Response) => {
     return res.redirect(302, `/apply-to-join-hmcts/${own.reference}/check-answers`);
   }
 
-  const { caseRef } = await createDraftCase(req, req.user);
+  const { caseRef, ccdId } = await createDraftCase(req.user);
+  // Pull [CREATOR] into the session cache (CCD-keyed) so the journey pages see
+  // it on the next request. Session state is the handler's concern, not the service's.
+  await refreshCaseRoles(req, ccdId);
 
   res.redirect(302, `/apply-to-join-hmcts/${caseRef}/name`);
 };

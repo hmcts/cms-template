@@ -4,7 +4,7 @@
     "ID": "CMS",
     "Name": "CMS Application",
     "Description": "Minimal case shell for a CMS-style service. Rich data lives in the consuming app's Postgres.",
-    "JurisdictionID": "DTSSE",
+    "JurisdictionID": "CMS",
     "SecurityClassification": "PUBLIC"
   }
 ]

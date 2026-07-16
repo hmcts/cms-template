@@ -1,4 +1,9 @@
-# CCD definition — `CMS` case type in `DTSSE` jurisdiction
+# CCD definition — `CMS` case type in `CMS` jurisdiction
+
+> The jurisdiction id is `CMS` (not a team name) because CCD derives a caseworker's
+> accessible jurisdiction from the second segment of their role — `caseworker-cms-*`
+> → jurisdiction `cms`. If the jurisdiction id and that segment don't match, XUI's
+> Create Case screen shows no jurisdiction for the user. See docs/ticket-10.
 
 The minimum case-type definition needed for cms-template's case-list and workbasket to function. Rich data (form answers, motivation, reviewer notes) lives in the app's Postgres — these CCD fields exist only so cases show up in CCD's Global Search and workbasket UIs.
 
@@ -16,7 +21,7 @@ Case roles (granted by RAS — bracket-wrapped per `docs/ACCESS_CONTROL.md`):
 
 | Role | Granted to |
 |---|---|
-| `[CREATOR]` | The user who started the application (CCD auto-assigns on `createCase`) |
+| `[CREATOR]` | The user who started the application (CCD auto-assigns on `ext:createCase`) |
 | `[SPONSOR]` | Each sponsor chosen at submit time (the cms-template calls `assignCaseRole` per sponsor from the submit handler). Capacity only — *which* sponsor a user is lives in the service-owned `case_party` table, not the role. See `docs/role-rework`. |
 
 ## States
@@ -29,7 +34,7 @@ Case roles (granted by RAS — bracket-wrapped per `docs/ACCESS_CONTROL.md`):
 
 | Event | Pre → Post | Triggered by |
 |---|---|---|
-| `createCase` | (none) → Draft | Citizen / solicitor starts an application |
+| `ext:createCase` | (none) → Draft | Citizen / solicitor starts an application. The `ext:` prefix makes XUI decentralise its Create Case flow to cms-template (see docs/ticket-10); still a real CCD event that creates the proxy. |
 | `submitApplication` | Draft → AwaitingSponsor | Citizen submits with two sponsors chosen |
 | `sponsorEndorsement` | AwaitingSponsor → * | A sponsor records their supporting statement (callback transitions to AwaitingReview when both are present) |
 | `approveApplication` | AwaitingReview → Approved | Caseworker |
@@ -70,4 +75,4 @@ docker run --rm -v "$PWD:/in" \
 
 - `Searchable=true` is the default for every `CaseField` — that's deliberate; without it, Elasticsearch won't index the case and the workbasket stays empty.
 - No `CaseTypeTab.json` is shipped: XUI's case view is replaced by cms-template's own page tree, so tabs would be unused chrome.
-- `CaseEventToFields` keeps the four summary fields optional on `createCase`. The app pushes the rest of the data via `submitEvent` calls as the case progresses.
+- No `CaseEventToFields.json` is shipped: it only defines XUI's event-*page* layout, which we never render — cms-template fires every event programmatically via CCD's V2 API. All field data is pushed in the event `data` payload, independent of any page mapping.

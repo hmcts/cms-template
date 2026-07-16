@@ -1,0 +1,77 @@
+{% extends "_layouts/xui.njk" %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+{% set na = notProvided %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+
+      <p class="govuk-body">
+        <strong>{{ statusLabel }}:</strong> {{ status[state] if state else na }}
+      </p>
+
+      {% set nameValue %}
+        {% if applicant.firstName and applicant.lastName %}{{ applicant.firstName }} {{ applicant.lastName }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set dobValue %}
+        {% if applicant.dateOfBirth %}{{ applicant.dateOfBirth | date }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set addressValue %}
+        {% if applicant.address and applicant.address.line1 %}
+          {{ applicant.address.line1 }}{% if applicant.address.line2 %}<br>{{ applicant.address.line2 }}{% endif %}<br>{{ applicant.address.town }}<br>{{ applicant.address.postcode }}
+        {% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set workedValue %}
+        {% if application.previouslyWorkedAtHmcts === true %}{{ yes }}{% elif application.previouslyWorkedAtHmcts === false %}{{ no }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+      {% set experienceValue %}
+        {% if application.experience %}{{ application.experience }}{% else %}{{ na }}{% endif %}
+      {% endset %}
+
+      {# Read-only: no `actions` (Change links) on any row. #}
+      {% set rowsList = [
+        { key: { text: rows.reference }, value: { text: reference } },
+        { key: { text: rows.name }, value: { html: nameValue } },
+        { key: { text: rows.dateOfBirth }, value: { html: dobValue } },
+        { key: { text: rows.address }, value: { html: addressValue } },
+        { key: { text: rows.previouslyWorked }, value: { html: workedValue } }
+      ] %}
+
+      {% if application.previouslyWorkedAtHmcts === true %}
+        {% set employmentValue %}
+          {% if application.previousEmploymentFrom and application.previousEmploymentTo %}{{ application.previousEmploymentFrom | date }} to {{ application.previousEmploymentTo | date }}{% else %}{{ na }}{% endif %}
+        {% endset %}
+        {% set rowsList = (rowsList.push({ key: { text: rows.employmentDates }, value: { html: employmentValue } }), rowsList) %}
+      {% endif %}
+
+      {% set rowsList = (rowsList.push({ key: { text: rows.experience }, value: { html: experienceValue } }), rowsList) %}
+      {% set rowsList = (rowsList.push({ key: { text: rows.firmName }, value: { text: solicitorDetails.firmName or na } }), rowsList) %}
+      {% set rowsList = (rowsList.push({ key: { text: rows.sraNumber }, value: { text: solicitorDetails.sraNumber or na } }), rowsList) %}
+      {% set rowsList = (rowsList.push({ key: { text: rows.sponsor1 }, value: { text: sponsor1Name or na } }), rowsList) %}
+      {% set rowsList = (rowsList.push({ key: { text: rows.sponsor2 }, value: { text: sponsor2Name or na } }), rowsList) %}
+
+      {{ govukSummaryList({ rows: rowsList }) }}
+
+      {% if review %}
+        <h2 class="govuk-heading-l">{{ reviewHeading }}</h2>
+        {% set outcomeValue %}
+          {% if review.outcome === "APPROVED" %}{{ outcomeApproved }}{% elif review.outcome === "REJECTED" %}{{ outcomeRejected }}{% else %}{{ review.outcome }}{% endif %}
+        {% endset %}
+        {% set reviewRows = [
+          { key: { text: outcomeLabel }, value: { html: outcomeValue } }
+        ] %}
+        {% if review.outcomeReason %}
+          {% set reviewRows = (reviewRows.push({ key: { text: outcomeReasonLabel }, value: { text: review.outcomeReason } }), reviewRows) %}
+        {% endif %}
+        {{ govukSummaryList({ rows: reviewRows }) }}
+      {% endif %}
+
+      <p class="govuk-body">
+        <a class="govuk-link" href="{{ returnUrl }}">{{ returnLink }}</a>
+      </p>
+    </div>
+  </div>
+{% endblock %}

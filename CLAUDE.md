@@ -6,10 +6,20 @@ Exemplar HMCTS Case Management System. Demonstrates multi-user-type access (citi
 
 ```bash
 # Development
-yarn deps:up                    # Start Postgres, Redis, CCD, IDAM-sim, S2S
+yarn deps:up                    # Start Postgres, Redis, CCD, IDAM-sim, S2S, CCD API gateway, XUI
 yarn db:bootstrap               # First run: create roles, helpers, audit fn
 yarn db:migrate:dev             # Apply Prisma migration + db-access.sql
 yarn dev                        # Run app + asset watcher concurrently
+
+# Local XUI (Manage Cases) for the decentralised-events loop
+./.docker/xui/pull-secrets.sh   # First run: pull XUI secrets from the rpx-aat key vault (az login required)
+                                # XUI runs on :3010 (SRT image with ext:* decentralised redirects); it
+                                # redirects CMS ext:* events to cms-template via DECENTRALISED_CASE_TYPE_CONFIG.
+                                # See docs/ticket-10 for the round-trip.
+./scripts/import-ccd-definition.sh  # Import the CCD case-type so XUI Create Case has a jurisdiction.
+                                # (E2E does this automatically via test/e2e/global-setup.ts.)
+                                # Known local quirk: the IDAM simulator has no SSO, so XUI re-prompts for
+                                # login on each OAuth round-trip — real IDAM re-auths silently.
 
 # Testing
 yarn test                       # Unit tests (colocated *.test.ts under src/)

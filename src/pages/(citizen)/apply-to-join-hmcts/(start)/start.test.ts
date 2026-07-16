@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const createDraftCase = vi.hoisted(() => vi.fn());
 const findCaseForCitizen = vi.hoisted(() => vi.fn());
+const refreshCaseRoles = vi.hoisted(() => vi.fn());
 vi.mock("#case", () => ({ createDraftCase, findCaseForCitizen }));
+vi.mock("#ccd-client", () => ({ refreshCaseRoles }));
 vi.mock("#oidc", () => ({ requireRole: () => () => {} }));
 vi.mock("#prisma-client", () => ({
   CaseState: { DRAFT: "DRAFT", AWAITING_SPONSOR: "AWAITING_SPONSOR", AWAITING_REVIEW: "AWAITING_REVIEW", APPROVED: "APPROVED", REJECTED: "REJECTED" }
@@ -21,8 +23,9 @@ function run() {
 }
 
 beforeEach(() => {
-  createDraftCase.mockReset().mockResolvedValue({ caseRef: "CMS-9" });
+  createDraftCase.mockReset().mockResolvedValue({ caseRef: "CMS-9", ccdId: "999" });
   findCaseForCitizen.mockReset().mockResolvedValue(undefined);
+  refreshCaseRoles.mockReset().mockResolvedValue(undefined);
 });
 
 describe("start GET", () => {
@@ -53,7 +56,8 @@ describe("start submit", () => {
   it("should create a case and enter the journey when no case exists", async () => {
     const { req, res } = run();
     await submit(req, res);
-    expect(createDraftCase).toHaveBeenCalledWith(req, req.user);
+    expect(createDraftCase).toHaveBeenCalledWith(req.user);
+    expect(refreshCaseRoles).toHaveBeenCalledWith(req, "999");
     expect(res.redirect).toHaveBeenCalledWith(302, "/apply-to-join-hmcts/CMS-9/name");
   });
 

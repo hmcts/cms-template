@@ -1,8 +1,8 @@
 [
   {
     "LiveFrom": "01/01/2024",
-    "ID": "DTSSE",
-    "Name": "DTSSE Demo",
-    "Description": "Jurisdiction owned by the DTSSE team for cms-template demos."
+    "ID": "CMS",
+    "Name": "Case Management System",
+    "Description": "Jurisdiction for the cms-template exemplar. Id matches caseworker-cms-* role segment."
   }
 ]

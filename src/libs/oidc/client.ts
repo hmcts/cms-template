@@ -3,7 +3,19 @@ import * as client from "openid-client";
 
 const SIMULATOR_USERS = [
   { email: "citizen@dev.local", forename: "Alex", surname: "Citizen", password: "password", roles: [{ code: "citizen" }] },
-  { email: "recruiter@dev.local", forename: "Riley", surname: "Recruiter", password: "password", roles: [{ code: "caseworker-cms-solicitor" }] },
+  // `caseworker-cms-solicitor` drives deriveUserType() → "solicitor" and maps to
+  // the `cms` jurisdiction (CCD splits the role on `-`, taking segment 1). The
+  // bare `caseworker` role is required by CCD's V1EndpointsPathParamSecurityFilter
+  // to query /aggregated/caseworkers/{uid}/jurisdictions — without it XUI's Create
+  // Case screen 403s and shows no jurisdiction. `pui-case-manager` selects the XUI
+  // professional header menu (Case list / Create case / Find case). See docs/ticket-10.
+  {
+    email: "recruiter@dev.local",
+    forename: "Riley",
+    surname: "Recruiter",
+    password: "password",
+    roles: [{ code: "caseworker-cms-solicitor" }, { code: "caseworker" }, { code: "pui-case-manager" }]
+  },
   { email: "hr@dev.local", forename: "Harper", surname: "Reviewer", password: "password", roles: [{ code: "caseworker-cms" }] },
   // The system user needs caseworker-cms for CCD's case-type authorisation
   // — RAS reaches back to CCD via Feign when validating case-roles, and the

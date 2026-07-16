@@ -11,7 +11,7 @@ export {
   sponsorByRank,
   syncApplicationToCcd
 } from "./application/application-service.js";
-export { createDraftCase, findCaseForCitizen } from "./case-service.js";
+export { createDraftCase, createSolicitorDraftCase, type DraftCase, findCaseForCitizen } from "./case-service.js";
 export {
   commitEndorsement,
   confirmEndorsement,

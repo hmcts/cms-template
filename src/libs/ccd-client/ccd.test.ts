@@ -44,13 +44,13 @@ describe("createCase", () => {
     expect(result).toEqual({ ccdId: "ccd-id-456", caseRef: "1234567890123456" });
     const calls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls;
     expect(calls).toHaveLength(2);
-    expect(calls[0][0]).toMatch(/\/case-types\/CMS\/event-triggers\/createCase$/);
+    expect(calls[0][0]).toMatch(/\/case-types\/CMS\/event-triggers\/ext:createCase$/);
     expect(calls[1][0]).toMatch(/\/case-types\/CMS\/cases$/);
     expect(calls[1][1].method).toBe("POST");
 
     const submitBody = JSON.parse(calls[1][1].body);
     expect(submitBody.data).toEqual({ firstName: "Alex", lastName: "Citizen" });
-    expect(submitBody.event.id).toBe("createCase");
+    expect(submitBody.event.id).toBe("ext:createCase");
     expect(submitBody.event_token).toBe("event-token-xyz");
   });
 

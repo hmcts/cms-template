@@ -1,0 +1,186 @@
+{% extends "_layouts/xui.njk" %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/date-input/macro.njk" import govukDateInput %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/character-count/macro.njk" import govukCharacterCount %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors | govukErrorSummary }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-xl">{{ title }}</h1>
+      <p class="govuk-body">{{ intro }}</p>
+
+      {% if not hasEnough %}
+        <div class="govuk-inset-text">
+          <h2 class="govuk-heading-m">{{ noneTitle }}</h2>
+          <p class="govuk-body">{{ noneIntro }}</p>
+        </div>
+      {% else %}
+        <form method="post" novalidate>
+          <h2 class="govuk-heading-l">{{ applicantHeading }}</h2>
+
+          {{ govukInput({
+            id: "firstName",
+            name: "firstName",
+            label: { text: firstNameLabel },
+            value: values.firstName,
+            errorMessage: { text: errors.firstName } if errors.firstName,
+            autocomplete: "given-name"
+          }) }}
+          {{ govukInput({
+            id: "lastName",
+            name: "lastName",
+            label: { text: lastNameLabel },
+            value: values.lastName,
+            errorMessage: { text: errors.lastName } if errors.lastName,
+            autocomplete: "family-name"
+          }) }}
+
+          {{ govukDateInput({
+            id: "dob",
+            namePrefix: "dob",
+            fieldset: { legend: { text: dobLegend, classes: "govuk-fieldset__legend--m" } },
+            hint: { text: dobHint },
+            errorMessage: { text: errors["dob-day"] } if errors["dob-day"],
+            items: [
+              { name: "day", classes: "govuk-input--width-2", value: values["dob-day"] },
+              { name: "month", classes: "govuk-input--width-2", value: values["dob-month"] },
+              { name: "year", classes: "govuk-input--width-4", value: values["dob-year"] }
+            ]
+          }) }}
+
+          {{ govukInput({
+            id: "line1",
+            name: "line1",
+            label: { text: line1Label },
+            value: values.line1,
+            errorMessage: { text: errors.line1 } if errors.line1,
+            autocomplete: "address-line1"
+          }) }}
+          {{ govukInput({
+            id: "line2",
+            name: "line2",
+            label: { text: line2Label },
+            value: values.line2,
+            autocomplete: "address-line2"
+          }) }}
+          {{ govukInput({
+            id: "town",
+            name: "town",
+            label: { text: townLabel },
+            value: values.town,
+            classes: "govuk-!-width-two-thirds",
+            errorMessage: { text: errors.town } if errors.town,
+            autocomplete: "address-level2"
+          }) }}
+          {{ govukInput({
+            id: "postcode",
+            name: "postcode",
+            label: { text: postcodeLabel },
+            value: values.postcode,
+            classes: "govuk-input--width-10",
+            errorMessage: { text: errors.postcode } if errors.postcode,
+            autocomplete: "postal-code"
+          }) }}
+
+          {% set employmentDatesHtml %}
+            {{ govukDateInput({
+              id: "from",
+              namePrefix: "from",
+              fieldset: { legend: { text: fromLegend, classes: "govuk-fieldset__legend--s" } },
+              hint: { text: fromHint },
+              errorMessage: { text: errors["from-month"] } if errors["from-month"],
+              items: [
+                { name: "month", classes: "govuk-input--width-2", value: values["from-month"] },
+                { name: "year", classes: "govuk-input--width-4", value: values["from-year"] }
+              ]
+            }) }}
+            {{ govukDateInput({
+              id: "to",
+              namePrefix: "to",
+              fieldset: { legend: { text: toLegend, classes: "govuk-fieldset__legend--s" } },
+              hint: { text: toHint },
+              errorMessage: { text: errors["to-month"] } if errors["to-month"],
+              items: [
+                { name: "month", classes: "govuk-input--width-2", value: values["to-month"] },
+                { name: "year", classes: "govuk-input--width-4", value: values["to-year"] }
+              ]
+            }) }}
+          {% endset %}
+
+          {{ govukRadios({
+            name: "previouslyWorked",
+            fieldset: { legend: { text: workedLegend, classes: "govuk-fieldset__legend--m" } },
+            errorMessage: { text: errors.previouslyWorked } if errors.previouslyWorked,
+            items: [
+              { value: "yes", text: yes, checked: values.previouslyWorked === "yes", conditional: { html: employmentDatesHtml } },
+              { value: "no", text: no, checked: values.previouslyWorked === "no" }
+            ]
+          }) }}
+
+          {{ govukCharacterCount({
+            id: "experience",
+            name: "experience",
+            maxlength: maxlength,
+            label: { text: experienceLabel, classes: "govuk-label--m" },
+            hint: { text: experienceHint },
+            value: values.experience,
+            errorMessage: { text: errors.experience } if errors.experience
+          }) }}
+
+          <h2 class="govuk-heading-l">{{ firmHeading }}</h2>
+          {{ govukInput({
+            id: "firmName",
+            name: "firmName",
+            label: { text: firmNameLabel },
+            value: values.firmName,
+            errorMessage: { text: errors.firmName } if errors.firmName
+          }) }}
+          {{ govukInput({
+            id: "sraNumber",
+            name: "sraNumber",
+            label: { text: sraLabel },
+            hint: { text: sraHint },
+            value: values.sraNumber,
+            classes: "govuk-input--width-10",
+            errorMessage: { text: errors.sraNumber } if errors.sraNumber
+          }) }}
+
+          <h2 class="govuk-heading-l">{{ sponsorsHeading }}</h2>
+          <p class="govuk-body">{{ sponsorsIntro }}</p>
+
+          {% set selectItems1 = [{ value: "", text: chooseDefault }] %}
+          {% set selectItems2 = [{ value: "", text: chooseDefault }] %}
+          {% for opt in options %}
+            {% set selectItems1 = (selectItems1.push({ value: opt.value, text: opt.text, selected: values.sponsor1 === opt.value }), selectItems1) %}
+            {% set selectItems2 = (selectItems2.push({ value: opt.value, text: opt.text, selected: values.sponsor2 === opt.value }), selectItems2) %}
+          {% endfor %}
+
+          {{ govukSelect({
+            id: "sponsor1",
+            name: "sponsor1",
+            label: { text: sponsor1Label },
+            items: selectItems1,
+            errorMessage: { text: errors.sponsor1 } if errors.sponsor1
+          }) }}
+          {{ govukSelect({
+            id: "sponsor2",
+            name: "sponsor2",
+            label: { text: sponsor2Label },
+            items: selectItems2,
+            errorMessage: { text: errors.sponsor2 } if errors.sponsor2
+          }) }}
+
+          {{ govukButton({ text: save }) }}
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

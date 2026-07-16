@@ -1,0 +1,148 @@
+interface Params {
+  minAge: number;
+  maxNameLength: number;
+  maxFirmLength: number;
+  minExperience: number;
+  maxExperience: number;
+}
+
+export const en = (params: Params) => ({
+  title: "Application details",
+  intro: "Provide the developer's details and your firm's details, then choose two sponsors. All questions are on this page.",
+
+  applicantHeading: "Developer's details",
+  firstNameLabel: "First name",
+  lastNameLabel: "Last name",
+  dobLegend: "Date of birth",
+  dobHint: "For example, 27 3 1990",
+  line1Label: "Address line 1",
+  line2Label: "Address line 2 (optional)",
+  townLabel: "Town or city",
+  postcodeLabel: "Postcode",
+  workedLegend: "Has the developer previously worked at HMCTS?",
+  yes: "Yes",
+  no: "No",
+  fromLegend: "Start date",
+  toLegend: "End date",
+  fromHint: "For example, 3 2018",
+  toHint: "For example, 9 2020",
+  experienceLabel: "Experience",
+  experienceHint: "Describe the developer's experience and why they want to join HMCTS.",
+
+  firmHeading: "Your firm's details",
+  firmNameLabel: "Firm name",
+  sraLabel: "SRA number",
+  sraHint: "Your Solicitors Regulation Authority number, 6 to 8 digits.",
+
+  sponsorsHeading: "Sponsors",
+  sponsorsIntro: "Select two HMCTS developers with an approved application to sponsor this application.",
+  sponsor1Label: "First sponsor",
+  sponsor2Label: "Second sponsor",
+  chooseDefault: "Choose a developer",
+  noneTitle: "There are no sponsors available yet",
+  noneIntro: "Two HMCTS developers with an approved application are needed to sponsor this application. None are available at the moment. Try again later.",
+
+  errors: {
+    firstNameRequired: "Enter the developer's first name",
+    firstNameTooLong: `First name must be ${params.maxNameLength} characters or fewer`,
+    lastNameRequired: "Enter the developer's last name",
+    lastNameTooLong: `Last name must be ${params.maxNameLength} characters or fewer`,
+    dobRequired: "Enter the developer's date of birth",
+    dobInvalid: "Date of birth must be a real date",
+    dobFuture: "Date of birth must be in the past",
+    dobTooYoung: `The developer must be at least ${params.minAge} years old to apply`,
+    line1Required: "Enter the first line of the address",
+    townRequired: "Enter the town or city",
+    postcodeRequired: "Enter the postcode",
+    postcodeInvalid: "Enter a valid UK postcode",
+    workedRequired: "Select whether the developer has previously worked at HMCTS",
+    fromRequired: "Enter the date the developer started working at HMCTS",
+    fromInvalid: "Start date must be a real date",
+    toRequired: "Enter the date the developer stopped working at HMCTS",
+    toInvalid: "End date must be a real date",
+    employmentFuture: "Employment dates must be in the past",
+    employmentOrder: "The end date must be the same as or after the start date",
+    experienceRequired: "Enter details of the developer's experience",
+    experienceTooShort: `The experience must be ${params.minExperience} characters or more`,
+    experienceTooLong: `The experience must be ${params.maxExperience} characters or fewer`,
+    firmNameRequired: "Enter your firm's name",
+    firmNameTooLong: `Firm name must be ${params.maxFirmLength} characters or fewer`,
+    sraRequired: "Enter your SRA number",
+    sraInvalid: "SRA number must be 6 to 8 digits",
+    sponsor1Required: "Select the first sponsor",
+    sponsor2Required: "Select the second sponsor",
+    sponsorDistinct: "Choose two different sponsors",
+    sponsorInvalid: "Select a sponsor from the list"
+  }
+});
+
+export const cy = (params: Params) => ({
+  title: "Manylion y cais",
+  intro: "Rhowch fanylion y datblygwr a manylion eich cwmni, yna dewiswch ddau noddwr. Mae'r holl gwestiynau ar y dudalen hon.",
+
+  applicantHeading: "Manylion y datblygwr",
+  firstNameLabel: "Enw cyntaf",
+  lastNameLabel: "Cyfenw",
+  dobLegend: "Dyddiad geni",
+  dobHint: "Er enghraifft, 27 3 1990",
+  line1Label: "Llinell cyfeiriad 1",
+  line2Label: "Llinell cyfeiriad 2 (dewisol)",
+  townLabel: "Tref neu ddinas",
+  postcodeLabel: "Cod post",
+  workedLegend: "A yw'r datblygwr wedi gweithio yn HMCTS o'r blaen?",
+  yes: "Ydw",
+  no: "Nac ydw",
+  fromLegend: "Dyddiad dechrau",
+  toLegend: "Dyddiad gorffen",
+  fromHint: "Er enghraifft, 3 2018",
+  toHint: "Er enghraifft, 9 2020",
+  experienceLabel: "Profiad",
+  experienceHint: "Disgrifiwch brofiad y datblygwr a pham eu bod am ymuno â HMCTS.",
+
+  firmHeading: "Manylion eich cwmni",
+  firmNameLabel: "Enw'r cwmni",
+  sraLabel: "Rhif SRA",
+  sraHint: "Eich rhif Awdurdod Rheoleiddio Cyfreithwyr, 6 i 8 digid.",
+
+  sponsorsHeading: "Noddwyr",
+  sponsorsIntro: "Dewiswch ddau ddatblygwr HMCTS sydd â chais wedi'i gymeradwyo i noddi'r cais hwn.",
+  sponsor1Label: "Noddwr cyntaf",
+  sponsor2Label: "Ail noddwr",
+  chooseDefault: "Dewiswch ddatblygwr",
+  noneTitle: "Nid oes noddwyr ar gael eto",
+  noneIntro:
+    "Mae angen dau ddatblygwr HMCTS sydd â chais wedi'i gymeradwyo i noddi'r cais hwn. Nid oes yr un ar gael ar hyn o bryd. Rhowch gynnig arall arni yn nes ymlaen.",
+
+  errors: {
+    firstNameRequired: "Rhowch enw cyntaf y datblygwr",
+    firstNameTooLong: `Rhaid i'r enw cyntaf fod yn ${params.maxNameLength} nod neu lai`,
+    lastNameRequired: "Rhowch gyfenw'r datblygwr",
+    lastNameTooLong: `Rhaid i'r cyfenw fod yn ${params.maxNameLength} nod neu lai`,
+    dobRequired: "Rhowch ddyddiad geni'r datblygwr",
+    dobInvalid: "Rhaid i'r dyddiad geni fod yn ddyddiad go iawn",
+    dobFuture: "Rhaid i'r dyddiad geni fod yn y gorffennol",
+    dobTooYoung: `Rhaid i'r datblygwr fod o leiaf ${params.minAge} oed i wneud cais`,
+    line1Required: "Rhowch linell gyntaf y cyfeiriad",
+    townRequired: "Rhowch y dref neu'r ddinas",
+    postcodeRequired: "Rhowch y cod post",
+    postcodeInvalid: "Rhowch god post DU dilys",
+    workedRequired: "Dewiswch a yw'r datblygwr wedi gweithio yn HMCTS o'r blaen",
+    fromRequired: "Rhowch y dyddiad y dechreuodd y datblygwr weithio yn HMCTS",
+    fromInvalid: "Rhaid i'r dyddiad dechrau fod yn ddyddiad go iawn",
+    toRequired: "Rhowch y dyddiad y rhoddodd y datblygwr y gorau i weithio yn HMCTS",
+    toInvalid: "Rhaid i'r dyddiad gorffen fod yn ddyddiad go iawn",
+    employmentFuture: "Rhaid i'r dyddiadau cyflogaeth fod yn y gorffennol",
+    employmentOrder: "Rhaid i'r dyddiad gorffen fod yr un fath â'r dyddiad dechrau neu ar ôl hynny",
+    experienceRequired: "Rhowch fanylion profiad y datblygwr",
+    experienceTooShort: `Rhaid i'r profiad fod yn ${params.minExperience} nod neu fwy`,
+    experienceTooLong: `Rhaid i'r profiad fod yn ${params.maxExperience} nod neu lai`,
+    firmNameRequired: "Rhowch enw eich cwmni",
+    firmNameTooLong: `Rhaid i enw'r cwmni fod yn ${params.maxFirmLength} nod neu lai`,
+    sraRequired: "Rhowch eich rhif SRA",
+    sraInvalid: "Rhaid i'r rhif SRA fod rhwng 6 ac 8 digid",
+    sponsor1Required: "Dewiswch y noddwr cyntaf",
+    sponsor2Required: "Dewiswch yr ail noddwr",
+    sponsorDistinct: "Dewiswch ddau noddwr gwahanol",
+    sponsorInvalid: "Dewiswch noddwr o'r rhestr"
+  }
+});

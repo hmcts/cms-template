@@ -2,9 +2,9 @@
   {
     "LiveFrom": "01/01/2024",
     "CaseTypeID": "CMS",
-    "ID": "createCase",
+    "ID": "ext:createCase",
     "Name": "Create case shell",
-    "Description": "Create a new CMS case shell. Rich data is captured in the consuming app, not in CCD.",
+    "Description": "Create a CMS case shell. ext: prefix makes XUI decentralise Create Case to cms-template.",
     "PostConditionState": "Draft",
     "SecurityClassification": "PUBLIC",
     "EventEnablingCondition": "",

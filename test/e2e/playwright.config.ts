@@ -4,6 +4,10 @@ const baseURL = process.env.TEST_URL ?? "http://localhost:3209";
 
 export default defineConfig({
   testDir: "./tests",
+  // Imports the CCD definition (jurisdiction + case type + ext:createCase event)
+  // before the suite so the full-stack run — incl. XUI Create Case — has a case
+  // type to work with. See test/e2e/global-setup.ts.
+  globalSetup: "./global-setup.ts",
   timeout: 30_000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
